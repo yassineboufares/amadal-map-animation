@@ -23,7 +23,7 @@ export function loadPlaces() {
 }
 export const place = (id: string) => byId.get(id);
 const FILLER = /^(show|highlight|zoom( in)?( to)?|fly( to)?|go( to)?|find|map( of)?|the|to|in|city of|country of)\s+/;
-const BOOST: Record<PlaceType, number> = { country: 40, city: 18, region: 8, land: 10, range: 12, sea: 12, peak: 4, continent: 60, province: 6, river: 10, lake: 6 };
+const BOOST: Record<PlaceType, number> = { country: 40, city: 18, region: 8, land: 10, range: 12, sea: 12, peak: 4, continent: 60, province: 6, river: 22, lake: 6 };
 export function search(q: string, types?: PlaceType[], limit = 8): Place[] {
   let s = fold(q), p = ''; while (s !== p) { p = s; s = s.replace(FILLER, ''); }
   if (!s) return [];

@@ -40,7 +40,7 @@ export const MOVES: Move[] = [
   { id: 'bird', name: 'Above the traveller', note: 'Straight down, moving with it', dur: 6, needs: 'route', lock: { delay: 0, smooth: .5, turn: 0 }, keys: m => { const z = rideZoom(m); return [{ t: 0, c: { zoom: z - .6, pitch: 0, bearing: 0, roll: 0 }, e: io() }, { t: 1, c: { zoom: z, pitch: 0, bearing: 0, roll: 0 } }]; } },
 ];
 /** Close enough to see the traveller move, wide enough to see where it goes. */
-const rideZoom = (m: MoveCtx) => clamp(Math.log2(6.5 / Math.max(routePath(m.route!).total / Math.max(1, routePath(m.route!).parts.length), 1e-5)) + 1.2 * m.power, 2.5, 14);
+const rideZoom = (m: MoveCtx) => { const p = m.route!.pts; let w = routePath(m.route!).total; if (!w) for (let i = 1; i < p.length; i++) w += angle([p[i - 1].lng, p[i - 1].lat], [p[i].lng, p[i].lat]) * 1.25; return clamp(Math.log2(6.5 / Math.max(w / Math.max(1, p.length - 1), 1e-5)) + 1.2 * m.power, 2.5, 14); };
 /** Replaces the camera keys inside the move's time range with the keys of the move. */
 export function applyMove(s: Scene, mv: Move, m: MoveCtx) {
   const end = m.start + m.dur, cam = s.cam; if (end > s.dur) s.dur = Math.round(end * 100) / 100;

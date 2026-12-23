@@ -60,7 +60,7 @@ export const toast = (m: string) => { set({ toast: m }); clearTimeout(toastTimer
 export function openProject(p: Project) { queueMicrotask(ensureRoutes); p.scenes.forEach(s => s.layers.forEach(l => { l.outDur ??= .6; })); set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, screen: 'studio', past: [], future: [], sel: { kind: 'camera' }, keys: [], playing: false, target: null, range: null, picking: null }); queueSave(); }
 export function addScene(s: Scene, fresh = false) {
   if (fresh) { openProject(D.project(s.name, [{ ...s, trans: { kind: 'cut', dur: 1.5 } }])); return; }
-  edit(p => { const i = p.scenes.findIndex(x => x.id === get().sceneId); p.scenes.splice(i + 1, 0, s); }); set({ screen: 'studio' }); goScene(s.id);
+  queueMicrotask(ensureRoutes); edit(p => { const i = p.scenes.findIndex(x => x.id === get().sceneId); p.scenes.splice(i + 1, 0, s); }); set({ screen: 'studio' }); goScene(s.id);
 }
 export const goScene = (id: string, t = 0) => set({ sceneId: id, t, view: null, keys: [], range: null, picking: null, sel: get().sel.kind === 'layer' ? { kind: 'camera' } : get().sel });
 export function dupScene(id: string) { const c = structuredClone(get().project.scenes.find(x => x.id === id)!); c.id = uid(); c.name += ' copy'; c.layers.forEach(l => { const o = l.id; l.id = uid(); if (c.cam.auto === o) c.cam.auto = l.id; if (c.cam.lock?.id === o) c.cam.lock.id = l.id; }); edit(p => { p.scenes.splice(p.scenes.findIndex(x => x.id === id) + 1, 0, c); }); goScene(c.id); }
@@ -166,8 +166,11 @@ export function addMark() { const t = get().t; editScene(s => { const m = s.mark
 const running = new Map<string, AbortController>();
 const patch = (sid: string, lid: string, f: (l: RouteLayer, s: Scene) => void) => { const put = (p: Project) => produce(p, d => { const s = d.scenes.find(x => x.id === sid), l = s?.layers.find(x => x.id === lid) as RouteLayer | undefined; if (s && l?.legs) f(l, s); }); set(s => ({ project: put(s.project) })); queueSave(); };
 /** Looks for the roads that are still missing. It compares each part with what its line was made for, so only changed parts are asked again, and never because of playing, styling or exporting. */
+let held = false;
+/** While a stop is being dragged the search waits, so only its final place is looked up. */
+export const holdRoutes = (on: boolean) => { held = on; if (!on) ensureRoutes(); };
 export function ensureRoutes() {
-  const s = get(), alive = new Set<string>();
+  if (held) return; const s = get(), alive = new Set<string>();
   for (const sc of s.project.scenes) for (const l of sc.layers) if (l.type === 'route' && l.legs) l.legs.forEach((g, i) => {
     if (g.src !== 'roads') return; const pts = legPoints(l, i), sig = signature(g.by, pts), key = `${l.id}/${i}/${sig}`; alive.add(key); if ((g.path && g.sig === sig) || (g.err && g.sig === sig) || running.has(key)) return;
     const ac = new AbortController(); running.set(key, ac); const tell = (x: LegState | null) => set(z => { const f = { ...z.finding }; if (x) f[`${l.id}/${i}`] = x; else delete f[`${l.id}/${i}`]; return { finding: f }; }); tell({ stage: 'Finding the way', f: 0 });

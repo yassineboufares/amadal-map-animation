@@ -40,7 +40,7 @@ export function reverseJourney(id: string) { editJourney(id, l => { l.pts.revers
 export function JourneyTab() {
   const l = useStore(s => { const c = curLayer(s); return c?.type === 'route' && c.legs ? c : undefined; }), sc = useStore(s => curScene(s)), all = sc.layers.filter((x): x is RouteLayer => x.type === 'route' && !!x.legs), file = useRef<HTMLInputElement>(null), [by, setBy] = useState<Transport>('car');
   const begin = (p: Place) => { addJourney([stopOf(p)], by); editLayer(curLayer()!.id, (x: RouteLayer) => { x.legs = []; }); flyView({ lng: p.lng, lat: p.lat, zoom: Math.max(5, curCam().zoom) }); };
-  if (l) return <Editor l={l} by={by} setBy={setBy} />;
+  if (l) return <Editor key={l.id} l={l} by={by} setBy={setBy} />;
   return <><p className="lead">Add stops one after another. Cars, buses and bikes follow real roads, trains follow real tracks, and planes fly an arc.</p>
     <Travel v={by} on={setBy} />
     <PlaceSearch id="stop" types={['city', 'peak', 'country', 'region']} placeholder="Start from, or 30.42, -9.60" onPick={begin} />

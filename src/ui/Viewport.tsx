@@ -10,7 +10,7 @@ import { Stage } from '../engine/stage';
 import type { Cam, Layer, LngLat, RouteLayer } from '../engine/types';
 import { Lozenge, clock, drag, useSize } from './bits';
 import { addStop } from './Journey';
-import { addKey, aspect, curCam, curLayer, curScene, editJourney, editLayer, get, play, prevScene, set, setProp, setView, settleView, useStore, viewDirty, type Tool } from './store';
+import { addKey, aspect, curCam, curLayer, curScene, editJourney, editLayer, get, holdRoutes, play, prevScene, set, setProp, setView, settleView, useStore, viewDirty, type Tool } from './store';
 import { fontsReady } from './fonts';
 
 export const live: { stage: Stage | null } = { stage: null };
@@ -35,7 +35,7 @@ function pickStop(pk: NonNullable<ReturnType<typeof get>['picking']>, p: LngLat)
 /** Handles over the map for whatever is selected: stops and points of a journey, or a frame around a text or marker. */
 function Handles({ w, h }: { w: number; h: number }) {
   const s = useStore(), l = curLayer(s); if (s.playing || !l || l.locked || s.t < l.start || s.t > l.start + l.dur) return null; const P = screen(s), k = 1080 / h, W = w * k, X = (q: { x: number; y: number }) => `translate(${q.x} ${q.y})`;
-  const grab = (e: React.PointerEvent, f: (p: LngLat) => void) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); const r = live.stage!.el.getBoundingClientRect(); drag(e, (_, __, v) => { const p = live.stage!.unproject((v.clientX - r.left - w / 2) * k, (v.clientY - r.top - h / 2) * k); if (p) f(p); }); };
+  const grab = (e: React.PointerEvent, f: (p: LngLat) => void) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); const r = live.stage!.el.getBoundingClientRect(); holdRoutes(true); drag(e, (_, __, v) => { const p = live.stage!.unproject((v.clientX - r.left - w / 2) * k, (v.clientY - r.top - h / 2) * k); if (p) f(p); }, () => holdRoutes(false)); };
   return <svg className="handles" viewBox={`${-W / 2} -540 ${W} 1080`} width={w} height={h}>
     {l.type === 'route' && l.legs?.map((g, i) => g.via?.map((v, j) => { const q = P(v); return q && <rect key={i + '-' + j} x="-8" y="-8" width="16" height="16" rx="3" transform={X(q) + ' rotate(45)'} onPointerDown={e => grab(e, p => editJourney(l.id, x => { x.legs![i].via![j] = p; }, `via${i}-${j}`))} onDoubleClick={() => editJourney(l.id, x => { x.legs![i].via!.splice(j, 1); if (!x.legs![i].via!.length) delete x.legs![i].via; })}><title>Drag to move. Double-click to remove.</title></rect>; }))}
     {l.type === 'route' && l.pts.map((p, i) => { const q = P([p.lng, p.lat]); return q && <circle key={i} r="12" transform={X(q)} data-stop={i} onPointerDown={e => grab(e, n => l.legs ? editJourney(l.id, x => { x.pts[i].lng = n[0]; x.pts[i].lat = n[1]; delete x.pts[i].place; for (const j of [i - 1, i]) if (x.legs![j]?.src === 'file') x.legs![j].src = 'drawn'; }, 'stop' + i) : editLayer(l.id, x => { x.pts[i].lng = n[0]; x.pts[i].lat = n[1]; }, 'stop' + i))}><title>{p.name || `Stop ${i + 1}`}. Drag to move.</title></circle>; })}
