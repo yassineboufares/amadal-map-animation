@@ -4,18 +4,25 @@ import { Stage, tick } from './stage';
 import { fontsReady } from '../ui/fonts';
 import type { Project, Scene } from './types';
 import { ratio } from './types';
+import { shape } from './places';
+import { visible } from './overlay';
+import type { Sink } from './zip';
+import type { Layer } from './types';
 
-export interface ExportOptions { height: number; fps: number; quality: 'good' | 'high' | 'max'; format: 'mp4' | 'webm'; scenes: number[]; credit: string }
+export interface ExportOptions { height: number; fps: number; quality: 'good' | 'high' | 'max'; format: Format; scenes: number[]; credit: string; /** Named in the notes that come with separate layers. */ sources?: string }
+/** `alpha` is a WebM film with a clear background, `png` a sequence of clear pictures, `layers` the base film and every kind of element apart. */
+export type Format = 'mp4' | 'webm' | 'alpha' | 'png' | 'layers';
 export interface Progress { frame: number; total: number; left: number; late: number; preview: HTMLCanvasElement }
 /** Output size. The number picked is the short side, as video people name formats. */
 export function outSize(p: Project, short: number) {
   const a = ratio(p), even = (x: number) => Math.round(x / 2) * 2;
+  if (p.aspect === 'custom') { const [x, y] = p.size ?? [1920, 1080], k = short / 1080; return { w: even(x * k), h: even(y * k) }; }
   if (p.aspect === '21:9') return { w: even(short * 16 / 9), h: even(short * 16 / 9 / a) };
   return a >= 1 ? { w: even(short * a), h: short } : { w: short, h: even(short / a) };
 }
-export async function bestFormat(w: number, h: number): Promise<{ mp4: boolean; webm: boolean }> {
-  if (typeof VideoEncoder === 'undefined') return { mp4: false, webm: false };
-  const [mp4, webm] = await Promise.all([canEncodeVideo('avc', { width: w, height: h }), canEncodeVideo('vp9', { width: w, height: h })]); return { mp4, webm };
+export async function bestFormat(w: number, h: number): Promise<{ mp4: boolean; webm: boolean; alpha: boolean }> {
+  if (typeof VideoEncoder === 'undefined') return { mp4: false, webm: false, alpha: false };
+  const [mp4, webm] = await Promise.all([canEncodeVideo('avc', { width: w, height: h }), canEncodeVideo('vp9', { width: w, height: h })]); return { mp4, webm, alpha: webm };
 }
 export function creditLine(g: CanvasRenderingContext2D, w: number, h: number, s: string) {
   if (!s) return; const z = Math.min(w, h) / 1080 * 15; g.save(); g.font = `500 ${z}px "Archivo Variable", sans-serif`; g.letterSpacing = '0px'; g.fontStretch = 'normal'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(255,255,255,.62)'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = z * .4;
@@ -28,33 +35,76 @@ export function blendFrom(g: CanvasRenderingContext2D, kind: Scene['trans']['kin
   if (kind === 'dip') { if (f < .5) { if (last) g.drawImage(last, 0, 0, w, h); } g.globalAlpha = 1 - Math.abs(f - .5) * 2; g.fillStyle = '#070d16'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
 }
 
-export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress) => void, signal: AbortSignal, file?: FileSystemWritableFileStream): Promise<{ blob: Blob | null; late: number; frames: number; seconds: number }> {
-  const { w, h } = outSize(p, o.height), host = document.createElement('div'); host.className = 'render-host'; document.body.append(host);
-  const st = new Stage(host), canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; const g = canvas.getContext('2d', { alpha: false })!;
-  const last = document.createElement('canvas'); last.width = w; last.height = h; let haveLast = false;
-  const target = file ? new StreamTarget(file as any, { chunked: true }) : new BufferTarget();
-  const out = new Output({ format: o.format === 'mp4' ? new Mp4OutputFormat({ fastStart: file ? false : 'in-memory' }) : new WebMOutputFormat(), target });
-  const bpp = { good: .09, high: .16, max: .28 }[o.quality], t0 = performance.now();
+/** Mixes two clear pictures without the fade turning dark. */
+function blendClear(g: CanvasRenderingContext2D, kind: Scene['trans']['kind'], f: number, now: CanvasImageSource, last: CanvasImageSource | null, w: number, h: number) {
+  const e = kind === 'dissolve' ? f * f * (3 - 2 * f) : 0, a = kind === 'dissolve' ? e : f < .5 ? 0 : f * 2 - 1, b = kind === 'dissolve' ? 1 - e : f < .5 ? 1 - f * 2 : 0;
+  g.clearRect(0, 0, w, h); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; if (a > 0) g.drawImage(now, 0, 0); g.globalAlpha = b; if (last && b > 0) g.drawImage(last, 0, 0, w, h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+const surface = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const png = (c: HTMLCanvasElement) => new Promise<Blob>((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('The browser could not write a picture. Try a smaller size.')), 'image/png'));
+interface Group { dir: string; has: (l: Layer) => boolean; part?: 'line' | 'head' | 'names'; map?: boolean }
+/** What goes into which folder. Order is bottom to top, so stacking them in this order rebuilds the film. */
+export const GROUPS: Group[] = [
+  { dir: '05_Highlights_RGBA', has: l => l.type === 'highlight', map: true }, { dir: '02_Route_RGBA', has: l => l.type === 'route', part: 'line' }, { dir: '03_Vehicle_RGBA', has: l => l.type === 'route' && (l.head !== 'none' || !!l.legs?.some(g => g.head && g.head !== 'none')), part: 'head' },
+  { dir: '04_Labels_RGBA', has: l => l.type === 'label' || (l.type === 'route' && l.stops), part: 'names' }, { dir: '06_Markers_RGBA', has: l => l.type === 'marker' }, { dir: '07_Images_RGBA', has: l => l.type === 'image' }];
+const NOTE = (w: number, h: number, fps: number, dirs: string[], credit: string) => `AMADAL MAPS ANIMATION, separate layers\r\n${w} x ${h}, ${fps} frames a second\r\n\r\nPremiere Pro: import 01_Base_Map.mp4, then for each folder choose its first picture and tick "Image Sequence".\r\nSet each sequence to ${fps} frames a second with Modify > Interpret Footage. Put everything at the same start time.\r\nAfter Effects and DaVinci Resolve read the same files.\r\n\r\nStack from bottom to top:\r\n01_Base_Map.mp4\r\n${dirs.join('\r\n')}\r\n\r\nMap data: ${credit}\r\n`;
+
+export interface Result { blob: Blob | null; late: number; frames: number; seconds: number; files: number; bytes: number }
+export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress) => void, signal: AbortSignal, file?: FileSystemWritableFileStream, sink?: Sink): Promise<Result> {
+  const { w, h } = outSize(p, o.height), hosts: HTMLElement[] = [], stages: Stage[] = [], stage = () => { const d = document.createElement('div'); d.className = 'render-host'; document.body.append(d); hosts.push(d); const s = new Stage(d); stages.push(s); return s; };
+  const layers = o.format === 'layers', clear = o.format === 'alpha' || o.format === 'png', film = o.format !== 'png', all = o.scenes.flatMap(i => visible(p.scenes[i].layers)), lit = all.some(l => l.type === 'highlight');
+  const st = stage(), canvas = surface(w, h), g = canvas.getContext('2d', { alpha: clear })!, last = surface(w, h); let haveLast = false; if (clear) st.pass = { clear: true }; if (layers) st.pass = { bare: true };
+  // clear highlights need a map of their own beside the one that draws the picture
+  const over = layers && lit ? stage() : null; if (over) over.pass = { clear: true, only: l => l.type === 'highlight' };
+  const groups = layers ? GROUPS.filter(q => all.some(q.has)) : [], tmp = surface(layers || clear ? w : 1, layers || clear ? h : 1), tg = tmp.getContext('2d')!, mix = surface(layers || clear ? w : 1, layers || clear ? h : 1), mg = mix.getContext('2d')!, lastOf = new Map(groups.map(q => [q.dir, surface(w, h)]));
+  hosts[0].append(tmp);   // text widths only apply to a canvas that is part of the page
+  const target = file ? new StreamTarget(file as any, { chunked: true }) : new BufferTarget(), webm = o.format === 'webm' || o.format === 'alpha';
+  const out = film ? new Output({ format: webm ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: file ? false : 'in-memory' }), target }) : null, bpp = { good: .09, high: .16, max: .28 }[o.quality], t0 = performance.now(), empty = clear || layers ? await png(surface(w, h)) : null;
   try {
-    await fontsReady(); await st.init(w, h);
-    const src = new CanvasSource(canvas, { codec: o.format === 'mp4' ? 'avc' : 'vp9', bitrate: Math.round(Math.max(4e6, w * h * o.fps * bpp)), keyFrameInterval: 1, latencyMode: 'quality' });
-    out.addVideoTrack(src, { frameRate: o.fps }); await out.start();
+    await fontsReady(); await Promise.all(stages.map(s => s.init(w, h)));
+    const src = out && new CanvasSource(canvas, { codec: webm ? 'vp9' : 'avc', bitrate: Math.round(Math.max(4e6, w * h * o.fps * bpp)), keyFrameInterval: 1, latencyMode: 'quality', ...(o.format === 'alpha' ? { alpha: 'keep' as const } : {}) });
+    if (out && src) { out.addVideoTrack(src, { frameRate: o.fps }); await out.start(); }
     const jobs = o.scenes.map(i => ({ i, s: p.scenes[i], n: Math.max(1, Math.round(p.scenes[i].dur * o.fps)) })), total = jobs.reduce((a, j) => a + j.n, 0); let k = 0, late = 0;
     for (const j of jobs) {
-      await st.prepare(j.s); const prev = o.scenes.includes(j.i - 1) ? p.scenes[j.i - 1] : undefined;
+      await Promise.all(stages.map(s => s.prepare(j.s))); const prev = o.scenes.includes(j.i - 1) ? p.scenes[j.i - 1] : undefined, tr = j.s.trans, fades = tr.kind === 'dissolve' || tr.kind === 'dip';
       for (let f = 0; f < j.n; f++, k++) {
         if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
-        const t = f / o.fps; st.show(p, j.s, prev, t); if (!await st.settle(20000)) late++;
-        st.compose(g, true); const tr = j.s.trans; if (prev && t < tr.dur && (tr.kind === 'dissolve' || tr.kind === 'dip')) blendFrom(g, tr.kind, (t + 1 / o.fps) / (tr.dur + 1 / o.fps), haveLast ? last : null, w, h);
-        if (f === j.n - 1) { last.getContext('2d')!.drawImage(canvas, 0, 0); haveLast = true; }
-        creditLine(g, w, h, o.credit); await src.add(k / o.fps, 1 / o.fps);
+        const t = f / o.fps, no = String(k + 1).padStart(6, '0'), mixing = prev && fades && t < tr.dur, u = (t + 1 / o.fps) / (tr.dur + 1 / o.fps); st.show(p, j.s, prev, t); if (!await st.settle(20000)) late++;
+        if (clear) {
+          tg.clearRect(0, 0, w, h); st.compose(tg, true); if (mixing) blendClear(g, tr.kind, u, tmp, haveLast ? last : null, w, h); else { g.clearRect(0, 0, w, h); g.drawImage(tmp, 0, 0); }
+          if (f === j.n - 1) { const q = last.getContext('2d')!; q.clearRect(0, 0, w, h); q.drawImage(canvas, 0, 0); haveLast = true; }
+          if (o.format === 'png') await sink!.put(`frame_${no}.png`, await png(canvas));
+        } else {
+          st.compose(g, true); if (mixing) blendFrom(g, tr.kind, u, haveLast ? last : null, w, h);
+          if (f === j.n - 1) { last.getContext('2d')!.drawImage(canvas, 0, 0); haveLast = true; }
+          if (o.credit) creditLine(g, w, h, o.credit);
+        }
+        if (layers) {
+          const showing = visible(j.s.layers).filter(l => t >= l.start - 1e-6 && t < l.start + l.dur), needMap = over && showing.some(l => l.type === 'highlight'); if (needMap) { over!.show(p, j.s, prev, t); if (!await over!.settle(20000)) late++; }
+          for (const q of groups) {
+            const any = showing.some(q.has); tg.clearRect(0, 0, w, h);
+            if (any) { if (q.map) over!.drawClear(tg, w, h); else st.drawOver(tg, { only: q.has, part: q.part }); }
+            const keep = lastOf.get(q.dir)!; let pic: HTMLCanvasElement | null = any ? tmp : null; if (mixing) { blendClear(mg, tr.kind, u, tmp, haveLast ? keep : null, w, h); pic = mix; }
+            if (f === j.n - 1) { const z = keep.getContext('2d')!; z.clearRect(0, 0, w, h); if (any) z.drawImage(tmp, 0, 0); } await sink!.put(`${q.dir}/${q.dir.slice(3, -5)}_${no}.png`, pic ? await png(pic) : empty!);
+          }
+        }
+        if (src) await src.add(k / o.fps, 1 / o.fps);
         const el = (performance.now() - t0) / 1000; on({ frame: k + 1, total, left: el / (k + 1) * (total - k - 1), late, preview: canvas }); await tick();
       }
     }
-    await out.finalize();
-    const buf = target instanceof BufferTarget ? target.buffer : null;
-    return { blob: buf ? new Blob([buf], { type: o.format === 'mp4' ? 'video/mp4' : 'video/webm' }) : null, late, frames: total, seconds: (performance.now() - t0) / 1000 };
-  } catch (e) { await out.cancel().catch(() => {}); throw e; } finally { st.destroy(); host.remove(); }
+    if (out) await out.finalize(); const buf = target instanceof BufferTarget ? target.buffer : null, movie = buf ? new Blob([buf], { type: webm ? 'video/webm' : 'video/mp4' }) : null; let blob = movie;
+    if (sink) { if (layers) { await sink.put('01_Base_Map.mp4', movie!); await sink.put('README.txt', new Blob([NOTE(w, h, o.fps, groups.map(q => q.dir), o.sources ?? o.credit)])); } blob = await sink.done(); }
+    return { blob, late, frames: total, seconds: (performance.now() - t0) / 1000, files: sink?.files ?? 1, bytes: sink?.bytes ?? blob?.size ?? 0 };
+  } catch (e) { await out?.cancel().catch(() => {}); throw e; } finally { stages.forEach(s => s.destroy()); hosts.forEach(x => x.remove()); }
+}
+/** Things worth knowing before a long render starts. */
+export async function preflight(p: Project, scenes: number[], online: boolean): Promise<string[]> {
+  const out: string[] = []; for (const i of scenes) { const s = p.scenes[i]; for (const l of visible(s.layers)) {
+    if (l.type === 'route') { const n = l.legs?.filter(g => g.src === 'roads' && !g.path).length ?? 0; if (n) out.push(`${l.name}: ${n} ${n === 1 ? 'part has' : 'parts have'} no road yet, so nothing is drawn there.`); }
+    if (l.type === 'image') { const im = new Image(); im.src = l.src; if (!await im.decode().then(() => true, () => false)) out.push(`${l.name}: the picture cannot be read.`); }
+    if (l.type === 'highlight' && !l.geo && !await shape(l.place, p.boundary).catch(() => null)) out.push(`${l.name}: its border was not found.`);
+    if (l.start >= s.dur) out.push(`${l.name} starts after the end of ${s.name}.`); }
+    const k = s.look; if (!online && (k.style === 'street' || k.buildings || k.roads || (k.labels && (k.labels.country || k.labels.city || k.labels.road)))) out.push(`${s.name} uses roads, names or buildings from the internet, and that service does not answer now.`); } return out;
 }
 export async function exportStill(p: Project, i: number, t: number, short: number, credit: string): Promise<Blob> {
   const { w, h } = outSize(p, short), host = document.createElement('div'); host.className = 'render-host'; document.body.append(host); const st = new Stage(host);

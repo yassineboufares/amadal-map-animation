@@ -12,13 +12,14 @@ export const isArea = (p: Place) => !!p.bbox;
 export function elementsFor(p: Place, start: number, dur: number) {
   if (p.type === 'city' || p.type === 'peak') return [marker(p.lng, p.lat, p.name, start, dur, p.type === 'peak' ? { shape: 'target', place: p.id } : { place: p.id })];
   if (p.type === 'sea') return [label(p.lng, p.lat, p.name, start, dur, { place: p.id, color: '#cfe4f2', style: { font: 'caslon', size: 52, weight: 400, tracking: .14, caps: false, look: 'plain' } })];
-  const h = highlight(p.id, p.name, start, dur, p.type === 'country' || p.type === 'region' ? {} : { fill: .2, dim: .2 });
+  if (p.type === 'river') return [highlight(p.id, p.name, start, dur, { color: '#58b7ea', line: 5, dim: .2 }), label(p.lng, p.lat, p.name, start + Math.min(1.2, dur * .2), Math.max(.5, dur - Math.min(1.2, dur * .2)), { name: `${p.name} label`, place: p.id, color: '#cfe4f2', style: { font: 'caslon', size: 48, weight: 400, tracking: .1, caps: false, look: 'plain' } })];
+  const h = highlight(p.id, p.name, start, dur, ['country', 'region', 'province', 'continent'].includes(p.type) ? {} : { fill: .2, dim: .2 });
   return [h, label(p.lng, p.lat, p.name, start + Math.min(1.2, dur * .2), Math.max(.5, dur - Math.min(1.2, dur * .2)), { name: `${p.name} label`, place: p.id })];
 }
 export const TEMPLATES: Template[] = [
   { id: 'earth', name: 'Earth to location', note: 'Dive from space to any place', ask: [{ label: 'Where to?', def: 'Marrakech' }], make: ([p], a) => {
     const s = scene(`Earth to ${p.name}`, EARTH, 9); applyMove(s, mv('deep'), { from: EARTH, target: p, aspect: a, start: .4, dur: 6.6, power: 1, dir: 1 }); s.layers = elementsFor(p, 5.4, 3.6); return s; } },
-  { id: 'country', name: 'Highlight a country', note: 'Draw its border and light it up', ask: [{ label: 'Which country?', def: 'Morocco', types: ['country', 'region', 'land', 'range'] }], make: ([p], a) => {
+  { id: 'country', name: 'Highlight a country', note: 'Draw its border and light it up', ask: [{ label: 'Which country?', def: 'Morocco', types: ['country', 'region', 'province', 'continent', 'land', 'range', 'river', 'lake'] }], make: ([p], a) => {
     const z = p.bbox ? fitZoom(p.bbox, a, .66) : 5, s = scene(p.name, cam(p, z), 8), c = p.bbox ? { lng: (p.bbox[0] + p.bbox[2]) / 2, lat: (p.bbox[1] + p.bbox[3]) / 2 } : p;
     s.look = look({ clouds: .3 }); applyMove(s, mv('push'), { from: cam(c, z - .45, 18, -6), target: p, aspect: a, start: 0, dur: 8, power: .6, dir: 1 }); s.layers = elementsFor(p, .8, 7.2); return s; } },
   { id: 'city', name: 'Explore a city', note: 'Arrive, then circle it', ask: [{ label: 'Which city?', def: 'Agadir', types: ['city'] }], make: ([p], a) => {

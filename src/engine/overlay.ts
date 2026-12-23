@@ -143,7 +143,7 @@ function route(c: DrawCtx, P: Projector, l: RouteLayer, p: Phase, m: number) {
     g.save(); g.translate(s.x, s.y); g.scale(m, m); g.globalAlpha = base * a * s.vis * k; const b = back(k); g.save(); g.scale(b, b); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8; dot(g, 0, 0, 10, '#fff'); g.shadowBlur = 0; dot(g, 0, 0, 6.5, l.legs?.[Math.min(i, l.legs.length - 1)]?.color ?? l.color); g.restore();
     if (q.name) text(g, q.name, '', l.style, k, 'none', c.lightMap, 0, -l.style.size * 1.15 - 8, 'center', '#ffffff'); g.restore();
   });
-  const part = r.parts[here.i], head = part.leg?.head ?? l.head; if (head !== 'none' && (!only || only === 'head') && part.pts.length > 1 && f > 0 && (f < 1 || head !== 'dot')) {
+  const part = r.parts[here.i], head = part.leg?.head ?? l.head; if (head !== 'none' && (!only || only === 'head') && part.pts.length > 1 && (f > 0 || l.legs) && (f < 1 || head !== 'dot')) {
     // direction comes from two points a fixed distance apart on screen, so bends turn it smoothly and it never flips
     const size = Math.max(1, (part.leg?.width ?? l.width) / 5) * m * (l.headScale ?? 1), reach = Math.max(14 * size, 6) / radiusPx(c.cam.zoom), at = routeAt(l, f), q = proj(at.p, at.h), A = ahead(l, here.i, here.d, -reach), B = ahead(l, here.i, here.d, reach), q1 = A && proj(A.p, A.h), q2 = B && proj(B.p, B.h);
     if (q && q1 && q2 && q.vis > .5 && size > 0) { g.save(); g.translate(q.x, q.y); g.globalAlpha = base * a * (l.headFade ?? 1); glyph(g, head, Math.atan2(q2.y - q1.y, q2.x - q1.x) + (l.headRot ?? 0) * Math.PI / 180, l, size); g.restore(); }

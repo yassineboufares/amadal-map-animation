@@ -3,9 +3,9 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { packUrl } from './pack';
 import type { Boundary } from './types';
 
-export type PlaceType = 'country' | 'region' | 'land' | 'range' | 'sea' | 'peak' | 'city';
+export type PlaceType = 'country' | 'region' | 'land' | 'range' | 'sea' | 'peak' | 'city' | 'continent' | 'province' | 'river' | 'lake';
 export interface Place { type: PlaceType; id: string; name: string; names: string[]; parent: string; lng: number; lat: number; w: number; bbox?: number[]; cap?: boolean }
-export const PLACE_KIND: Record<PlaceType, string> = { country: 'Country', region: 'Region', land: 'Landform', range: 'Mountains', sea: 'Sea', peak: 'Peak', city: 'City' };
+export const PLACE_KIND: Record<PlaceType, string> = { country: 'Country', region: 'Region', land: 'Landform', range: 'Mountains', sea: 'Sea', peak: 'Peak', city: 'City', continent: 'Continent', province: 'Province', river: 'River', lake: 'Lake' };
 export const LANGS = ['English', 'Français', 'Español', 'العربية', 'ⵜⴰⵎⴰⵣⵉⵖⵜ'];
 
 const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').replace(/[أإآ]/g, 'ا').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -14,8 +14,8 @@ const byId = new Map<string, Place>();
 let loading: Promise<void> | null = null;
 const json = async (f: string) => (await fetch(packUrl(f))).json();
 export function loadPlaces() {
-  return loading ??= json('places.json').then((rows: any[]) => {
-    index = rows.map(([type, id, names, alt, parent, lng, lat, w, x]) => {
+  return loading ??= Promise.all([json('places.json'), json('more.json')]).then(([rows, more]: any[][]) => {
+    index = [...rows, ...more].map(([type, id, names, alt, parent, lng, lat, w, x]) => {
       const p: Place = { type, id, name: names[0], names, parent, lng, lat, w, ...(x === 'cap' ? { cap: true } : x ? { bbox: x } : {}) };
       byId.set(id, p); return { p, keys: [...names, ...(alt ? alt.split('|') : [])].filter(Boolean).map(fold) };
     });
@@ -23,7 +23,7 @@ export function loadPlaces() {
 }
 export const place = (id: string) => byId.get(id);
 const FILLER = /^(show|highlight|zoom( in)?( to)?|fly( to)?|go( to)?|find|map( of)?|the|to|in|city of|country of)\s+/;
-const BOOST: Record<PlaceType, number> = { country: 40, city: 18, region: 8, land: 10, range: 12, sea: 12, peak: 4 };
+const BOOST: Record<PlaceType, number> = { country: 40, city: 18, region: 8, land: 10, range: 12, sea: 12, peak: 4, continent: 60, province: 6, river: 10, lake: 6 };
 export function search(q: string, types?: PlaceType[], limit = 8): Place[] {
   let s = fold(q), p = ''; while (s !== p) { p = s; s = s.replace(FILLER, ''); }
   if (!s) return [];
@@ -76,7 +76,7 @@ function northEdge(g: Geometry) {
 export const world = () => ({ land, lines, water });
 export async function shape(id: string, b: Boundary): Promise<Feature | null> {
   if ((id === 'MAR' || id === 'SAH') && b !== 'defacto') { const f = (b === 'mar' ? views.mar : views.un)?.find(x => x.properties!.id === id); if (f) return f; }
-  const file = /^[LS]\d+$/.test(id) ? 'areas.topo.json' : byId.get(id)?.type === 'country' ? 'world.topo.json' : 'regions.topo.json';
+  const file = /^(MP-|C-|[RW]\d)/.test(id) ? 'more.topo.json' : /^[LS]\d+$/.test(id) ? 'areas.topo.json' : byId.get(id)?.type === 'country' ? 'world.topo.json' : 'regions.topo.json';
   const t = await getTopo(file), o: any = Object.values(t.objects)[0], g = o.geometries.find((x: any) => x.properties?.id === id);
   return g ? feature(t, g) as unknown as Feature : null;
 }

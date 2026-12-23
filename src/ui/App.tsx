@@ -13,6 +13,8 @@ import { Start } from './Start';
 import { Timeline } from './Timeline';
 import { Viewport, live } from './Viewport';
 import { addKey, addMark, copyKeys, curCam, curLayer, curScene, delKeys, delLayer, dupLayer, easyEase, edit, flyView, get, goScene, pasteKeys, play, redo, seek, set, settleView, splitLayer, stepKey, toast, undo, useStore } from './store';
+import { exportFilm, exportStill, outSize } from '../engine/exporter';
+import { zipSink } from '../engine/zip';
 import * as store from './store';
 import { asked, findRoute } from '../engine/routing';
 import { channels } from '../engine/types';
@@ -81,4 +83,4 @@ export function App() {
     {screen === 'start' && <Start />}{dialog === 'export' && <ExportDialog />}{dialog === 'help' && <Help />}<div className={'toast' + (msg ? ' on' : '')} role="status">{msg}</div></>;
 }
 // a small door for automated checks
-Object.assign(window, { amadal: { get, set, live, search, place, fitZoom, flyView, curCam, curScene, settleView, goScene, asked, findRoute, store } });
+Object.assign(window, { amadal: { get, set, live, search, place, fitZoom, flyView, curCam, curScene, settleView, goScene, asked, findRoute, store, exportFilm, exportStill, zipSink, outSize } });

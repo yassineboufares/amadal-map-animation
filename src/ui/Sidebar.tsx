@@ -13,7 +13,7 @@ import { Group, Slider, Seg, Toggle } from './bits';
 import { JourneyTab } from './Journey';
 import { addLayer, addPlace, applyCamera, aspect, curCam, curScene, edit, editScene, flyView, get, runMove, set, targetOf, toast, useStore, type Tab } from './store';
 
-const ICON: Record<PlaceType, any> = { country: Globe2, region: Layers, land: Mountain, range: Mountain, sea: Waves, peak: Mountain, city: MapPin };
+const ICON: Record<PlaceType, any> = { country: Globe2, region: Layers, land: Mountain, range: Mountain, sea: Waves, peak: Mountain, city: MapPin, continent: Globe2, province: Layers, river: Waves, lake: Waves };
 export function PlaceSearch({ onPick, types, value, placeholder = 'Search a country, city or mountain', auto, id, big }: { onPick: (p: Place) => void; types?: PlaceType[]; value?: string; placeholder?: string; auto?: boolean; id: string; big?: boolean }) {
   const [q, setQ] = useState(value ?? ''), [open, setOpen] = useState(false), [i, setI] = useState(0), ref = useRef<HTMLInputElement>(null), ready = useStore(s => s.ready);
   const res = useMemo(() => { if (!open) return []; const c = coords(q); return c ? [c] : search(q, types); }, [q, open, ready]);
@@ -23,7 +23,7 @@ export function PlaceSearch({ onPick, types, value, placeholder = 'Search a coun
     onChange={e => { clearTimeout(shut.current); setQ(e.target.value); setOpen(true); setI(0); }} onFocus={e => { clearTimeout(shut.current); e.target.select(); if (value === undefined) setOpen(true); }} onBlur={() => shut.current = window.setTimeout(() => { setOpen(false); if (value !== undefined) setQ(value); }, 120)}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(res.length - 1, i + 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(0, i - 1)); } if (e.key === 'Enter' && res[i]) choose(res[i]); if (e.key === 'Escape') ref.current?.blur(); }} />
     {!!q && value === undefined && <button className="clear" aria-label="Clear" onMouseDown={e => { e.preventDefault(); setQ(''); }}><X size={13} /></button>}
-    {open && !!q.trim() && <ul id={id + '-list'} role="listbox">{res.map((p, n) => { const I = ICON[p.type]; return <li key={p.id} id={`${id}-${n}`} role="option" aria-selected={n === i} className={n === i ? 'on' : ''} onMouseEnter={() => setI(n)} onMouseDown={e => { e.preventDefault(); choose(p); }}><I size={15} /><b>{p.name}</b><small>{p.type === 'country' ? 'Country' : p.type === 'peak' ? p.parent : p.type === 'city' || p.type === 'region' ? `${PLACE_KIND[p.type]}, ${p.parent}` : PLACE_KIND[p.type]}</small></li>; })}{!res.length && <li className="none">{ready ? 'No place with that name. Try another spelling.' : 'Still loading places'}</li>}</ul>}
+    {open && !!q.trim() && <ul id={id + '-list'} role="listbox">{res.map((p, n) => { const I = ICON[p.type]; return <li key={p.id} id={`${id}-${n}`} role="option" aria-selected={n === i} className={n === i ? 'on' : ''} onMouseEnter={() => setI(n)} onMouseDown={e => { e.preventDefault(); choose(p); }}><I size={15} /><b>{p.name}</b><small>{p.type === 'country' ? 'Country' : p.type === 'peak' || p.type === 'province' || p.type === 'lake' || p.id === '' ? p.parent : p.type === 'city' || p.type === 'region' ? `${PLACE_KIND[p.type]}, ${p.parent}` : PLACE_KIND[p.type]}</small></li>; })}{!res.length && <li className="none">{ready ? 'No place with that name. Try another spelling.' : 'Still loading places'}</li>}</ul>}
   </div>;
 }
 /** Reads "30.42, -9.60" as a place of its own. */
@@ -39,7 +39,7 @@ export function Sidebar() {
 }
 function Places() {
   const layers = useStore(s => curScene(s).layers), target = useStore(s => s.target), sel = useStore(s => s.sel), ready = useStore(s => s.ready);
-  const quick = useMemo(() => ready ? ['Morocco', 'Agadir', 'Atlas Mountains', 'Sahara', 'Delhi', 'Atlantic Ocean'].map(q => search(q)[0]).filter(Boolean) : [], [ready]);
+  const quick = useMemo(() => ready ? ['Morocco', 'Souss-Massa', 'Agadir', 'Toubkal', 'Africa', 'Nile', 'Sahara', 'Delhi'].map(q => search(q)[0]).filter(Boolean) : [], [ready]);
   const look = (l: any) => { set({ sel: { kind: 'layer', id: l.id } }); if (l.lng !== undefined) flyView({ lng: l.lng, lat: l.lat }); };
   return <>
     <p className="lead">Type a country and it lights up. Type a city and a point pulses there.</p>

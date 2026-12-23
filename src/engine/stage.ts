@@ -77,9 +77,9 @@ export class Stage {
       this.styleKey = key; const C = l.colors ?? {};
       for (const y of m.getStyle().layers) {
         const [grp, id] = y.id.split(':'); if (!id) continue; let on: boolean;
-        if (grp === 'g') on = !clear; else if (grp === 'b') on = l.borders > 0; else if (grp === 'st') continue; else on = grp === l.style;
+        if (grp === 'g') on = !clear || id === 'base'; else if (grp === 'b') on = l.borders > 0; else if (grp === 'st') continue; else on = grp === l.style;
         if (y.id === 'satellite:hd') on = on && p.hd && net.hd;
-        m.setLayoutProperty(y.id, 'visibility', on && !clear ? 'visible' : 'none');
+        m.setLayoutProperty(y.id, 'visibility', on && (!clear || y.id === 'g:base') ? 'visible' : 'none');
       }
       const named = l.labels ?? (l.style === 'street' ? LABELS : null), live = l.style === 'street' || l.buildings || !!named || (l.roads ?? 0) > 0; if (live && !clear) this.street(l);
       for (const s of this.streetLayers) {
@@ -179,9 +179,20 @@ export class Stage {
     const gl = (this.map as any).painter?.context?.gl as WebGL2RenderingContext | undefined, f = gl?.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl?.flush(); await tick(ms);
     if (gl && f) { for (let i = 0; i < 400 && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED; i++) await tick(15); gl.deleteSync(f); }
   }
+  /** Draws only what lies on the map, on a clear background. The map is drawn over black and over white, and the difference tells how see-through each point is. Terrain hides what is behind it, as it should. */
+  drawClear(g: CanvasRenderingContext2D, w: number, h: number) {
+    const [c, r] = this.matte ??= [0, 1].map(() => document.createElement('canvas')) as [HTMLCanvasElement, HTMLCanvasElement]; for (const x of [c, r]) if (x.width !== w || x.height !== h) { x.width = w; x.height = h; }
+    const read = (x: HTMLCanvasElement, color: string) => { this.map.setPaintProperty('g:base', 'background-color', color); this.map.redraw(); const q = x.getContext('2d', { willReadFrequently: true })!; q.clearRect(0, 0, w, h); this.drawMap(q, w, h, true); return q.getImageData(0, 0, w, h); };
+    const B = read(c, '#000000'), W = read(r, '#ffffff'), b = B.data, v = W.data; this.map.setPaintProperty('g:base', 'background-color', '#0b1624');
+    for (let i = 0; i < b.length; i += 4) { const a = b[i + 3] - Math.round((v[i] - b[i] + v[i + 1] - b[i + 1] + v[i + 2] - b[i + 2]) / 3); if (a < 3) { b[i + 3] = 0; continue; } const f = 255 / a; b[i] = Math.min(255, b[i] * f); b[i + 1] = Math.min(255, b[i + 1] * f); b[i + 2] = Math.min(255, b[i + 2] * f); b[i + 3] = a; }
+    c.getContext('2d')!.putImageData(B, 0, 0); g.drawImage(c, 0, 0);
+  }
+  /** Whether any highlighted area is on screen right now. */
+  hasShapes() { const c = this.cur; return !!c && visible(c.scene.layers).some(l => l.type === 'highlight' && c.t >= l.start - 1e-6 && c.t < l.start + l.dur); }
+  private matte: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
   prepare(s: Scene) { return imagesReady(s.layers); }
   /** Copies map and overlay onto a canvas. Pass `fresh` when the map was drawn in this same task. */
-  compose(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, fresh = false) { if (!fresh) this.map.redraw(); this.drawMap(g, this.w, this.h, this.pass.clear); g.drawImage(this.overlay, 0, 0); }
+  compose(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, fresh = false) { if (this.pass.clear) { if (this.hasShapes()) this.drawClear(g as CanvasRenderingContext2D, this.w, this.h); } else { if (!fresh) this.map.redraw(); this.drawMap(g, this.w, this.h); } g.drawImage(this.overlay, 0, 0); }
   destroy() { this.map?.remove(); this.el.replaceChildren(); }
 }
 export interface Pass { /** No map, only highlighted areas on a clear background. */ clear?: boolean; /** No elements at all. */ bare?: boolean; only?: (l: Layer) => boolean; part?: DrawCtx['part'] }
