@@ -1,0 +1,17 @@
+import { DEFAULT_FOV } from './camera';
+import type { Cam, CameraTracks, HighlightLayer, ImageLayer, LabelLayer, Look, MarkerLayer, Project, RouteLayer, Scene, TextStyle } from './types';
+import { uid } from './types';
+export const GOLD = '#F5C542', BLUE = '#4389B9', CLOUD = '#E8EDF2';
+export const SWATCHES = [GOLD, '#FF8A3D', '#E5533D', '#4389B9', '#5FC2A8', '#FFFFFF', '#101B2A'];
+export const look = (x: Partial<Look> = {}): Look => ({ style: 'satellite', borders: .22, relief: 1.4, clouds: .55, atmosphere: 1, stars: true, sun: true, vignette: .25, buildings: false, ...x });
+export const EARTH: Cam = { lng: -4, lat: 24, zoom: 1.72, bearing: 0, pitch: 0, roll: 0, fov: DEFAULT_FOV };
+export const tracks = (c: Cam): CameraTracks => ({ pos: { base: [c.lng, c.lat], keys: [] }, zoom: { base: c.zoom, keys: [] }, bearing: { base: c.bearing, keys: [] }, pitch: { base: c.pitch, keys: [] }, roll: { base: c.roll, keys: [] }, fov: c.fov, linkPan: true });
+export const scene = (name: string, c: Cam = EARTH, dur = 8, x: Partial<Scene> = {}): Scene => ({ id: uid(), name, dur, cam: tracks(c), look: look(), layers: [], trans: { kind: 'move', dur: 2.5 }, ...x });
+export const project = (name = 'Untitled film', scenes: Scene[] = [scene('Scene 1')]): Project => ({ v: 1, id: uid() + uid(), name, aspect: '16:9', fps: 30, boundary: 'defacto', hd: true, scenes, updated: Date.now() });
+export const text = (x: Partial<TextStyle> = {}): TextStyle => ({ font: 'archivo', size: 40, weight: 600, tracking: 0, caps: false, look: 'plain', ...x });
+const base = (name: string, start: number, dur: number) => ({ id: uid(), name, start, dur, inDur: 1, outAnim: 'fade' as const, outDur: .6, color: GOLD });
+export const highlight = (place: string, name: string, start: number, dur: number, x: Partial<HighlightLayer> = {}): HighlightLayer => ({ ...base(name, start, dur), type: 'highlight', inAnim: 'draw', inDur: 1.8, place, fill: .32, line: 3.5, glow: .6, dim: .35, ...x });
+export const marker = (lng: number, lat: number, name: string, start: number, dur: number, x: Partial<MarkerLayer> = {}): MarkerLayer => ({ ...base(name, start, dur), type: 'marker', inAnim: 'scale', inDur: .7, lng, lat, shape: 'pulse', size: 60, text: name, style: text({ look: 'tag', size: 32 }), ...x });
+export const label = (lng: number, lat: number, str: string, start: number, dur: number, x: Partial<LabelLayer> = {}): LabelLayer => ({ ...base(str, start, dur), type: 'label', inAnim: 'rise', color: '#ffffff', lng, lat, text: str, sub: '', style: text({ font: 'wide', size: 64, weight: 700, tracking: .08, caps: true }), ...x });
+export const route = (pts: RouteLayer['pts'], start: number, dur: number, x: Partial<RouteLayer> = {}): RouteLayer => ({ ...base(pts.length ? `${pts[0].name} to ${pts[pts.length - 1].name}` : 'Route', start, dur), type: 'route', inAnim: 'draw', inDur: Math.min(5, dur * .7), pts, mode: 'arc', height: .45, width: 6, dash: 'solid', head: 'plane', stops: true, ghost: false, style: text({ look: 'tag', size: 28 }), ...x });
+export const imageLayer = (lng: number, lat: number, src: string, ratio: number, name: string, start: number, dur: number): ImageLayer => ({ ...base(name, start, dur), type: 'image', inAnim: 'scale', inDur: .7, lng, lat, src, ratio, size: 320, caption: '' });

@@ -1,0 +1,32 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, FolderOpen, Trash2, X } from 'lucide-react';
+import { search, type Place } from '../engine/places';
+import { deleteProject, listProjects, parseProject } from '../engine/storage';
+import { TEMPLATES, type Template } from '../engine/templates';
+import type { Project } from '../engine/types';
+import { Mark, Wordmark } from './bits';
+import { PlaceSearch } from './Sidebar';
+import { addScene, aspect, get, openProject, set, toast, useStore } from './store';
+
+export function Start() {
+  const [pick, setPick] = useState<Template | null>(null), [pl, setPl] = useState<(Place | null)[]>([]), ready = useStore(s => s.ready), adding = useStore(s => s.past.length > 0 || s.project.scenes.some(x => x.layers.length > 0)), [recent, setRecent] = useState<Project[]>([]), file = useRef<HTMLInputElement>(null), [hover, setHover] = useState('');
+  useEffect(() => { listProjects().then(setRecent); }, []);
+  const choose = (t: Template) => { if (!t.ask.length) { addScene(t.make([], aspect()), !adding); return; } setPick(t); setPl(t.ask.map(a => ready ? search(a.def, a.types)[0] ?? null : null)); };
+  useEffect(() => { if (ready && pick && pl.some(p => !p)) setPl(pick.ask.map((a, i) => pl[i] ?? search(a.def, a.types)[0])); }, [ready, pick]);
+  const go = () => { if (!pick || pl.some(p => !p)) return; const s = pick.make(pl as Place[], aspect()); addScene(s, !adding); const a = pl[pl.length - 1]!; set({ playing: true, playFilm: false, tab: 'places', target: { name: a.name, lng: a.lng, lat: a.lat, bbox: a.bbox } }); };
+  const others = recent.filter(p => !adding || p.id !== get().project.id);
+  return <div className="start" onKeyDown={e => { if (e.key === 'Escape') { if (pick) setPick(null); else if (adding) set({ screen: 'studio' }); } }}>
+    <div className="sky" aria-hidden="true" />
+    <header><Mark size={40} /><span className="lock"><Wordmark h={17} /><small>Maps Animation</small></span>{adding && <button className="quiet" onClick={() => set({ screen: 'studio' })}><X size={14} /> Back to the film</button>}</header>
+    <div className="startbody">
+      <h1>{adding ? 'What happens next?' : 'Make every journey cinematic.'}</h1>
+      <p>{adding ? 'Pick how the next scene should move. It joins the film after the current one.' : 'Pick how your story moves across the map. You can change everything afterwards.'}</p>
+      <div className="temps">{TEMPLATES.map(t => <button key={t.id} className={pick?.id === t.id ? 'on' : ''} aria-pressed={pick?.id === t.id} onClick={() => choose(t)} onMouseEnter={() => setHover(t.id)} onMouseLeave={() => setHover('')} onFocus={() => setHover(t.id)}>
+        <span className="pv"><img src={`./previews/${t.id}.webp`} alt="" />{(hover === t.id || pick?.id === t.id) && !matchMedia('(prefers-reduced-motion: reduce)').matches && <video src={`./previews/${t.id}.mp4`} autoPlay muted loop playsInline onError={e => { (e.target as HTMLElement).style.display = 'none'; }} />}</span><b>{t.name}</b><small>{t.note}</small></button>)}</div>
+      {pick && <form className="ask" onSubmit={e => { e.preventDefault(); go(); }}>{pick.ask.map((a, i) => <label key={pick.id + i}><span>{a.label}</span><PlaceSearch id={`ask-${i}`} big auto={i === 0} types={a.types} value={pl[i]?.name ?? (ready ? '' : 'Loading places')} onPick={p => setPl(pl.map((x, j) => j === i ? p : x))} /></label>)}<button className="gold" disabled={!ready || pl.some(p => !p)}>{adding ? 'Add scene' : 'Create'}<ArrowRight size={16} /></button></form>}
+      {!adding && <div className="recent"><h2>{others.length ? 'Pick up where you left off' : 'Already have a project?'}</h2><div>{others.slice(0, 5).map(p => <span key={p.id} className="rp"><button onClick={() => openProject(p)}>{p.scenes[0].thumb ? <img src={p.scenes[0].thumb} alt="" /> : <i />}<span><b>{p.name}</b><small>{p.scenes.length} {p.scenes.length === 1 ? 'scene' : 'scenes'}, {new Date(p.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></span></button><Del p={p} done={() => listProjects().then(setRecent)} /></span>)}
+        <button className="quiet" onClick={() => file.current!.click()}><FolderOpen size={15} /> Open a project file</button><input ref={file} type="file" accept=".amadal,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) try { openProject(parseProject(await f.text())); } catch { toast('That file is not an Amadal project.'); } }} /></div></div>}
+    </div>
+  </div>;
+}
+function Del({ p, done }: { p: Project; done: () => void }) { const [sure, setSure] = useState(false); return <button className={'ico' + (sure ? ' sure' : '')} aria-label={sure ? `Confirm deleting ${p.name}` : `Delete ${p.name}`} onBlur={() => setSure(false)} onClick={() => sure ? deleteProject(p.id).then(done) : setSure(true)}>{sure ? 'Delete?' : <Trash2 size={13} />}</button>; }
