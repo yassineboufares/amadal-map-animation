@@ -141,7 +141,7 @@ function route(c: DrawCtx, P: Projector, l: RouteLayer, p: Phase, m: number) {
     if (l.path && !l.legs && i) return; const at = r.at[i] ?? 1, k = clamp((f - at) * 14 * (l.legs ? Math.max(1, r.parts.length / 2) : 1) + (i === 0 ? p.local * 3 : f >= 1 ? 1 : f >= at && l.legs ? .6 : 0), 0, 1); if (k <= 0) return;
     const s = P(q.lng, q.lat, c.elev(q.lng, q.lat)); if (!s || s.vis <= 0) return;
     g.save(); g.translate(s.x, s.y); g.scale(m, m); g.globalAlpha = base * a * s.vis * k; const b = back(k); g.save(); g.scale(b, b); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8; dot(g, 0, 0, 10, '#fff'); g.shadowBlur = 0; dot(g, 0, 0, 6.5, l.legs?.[Math.min(i, l.legs.length - 1)]?.color ?? l.color); g.restore();
-    if (q.name) text(g, q.name, '', l.style, k, 'none', c.lightMap, 0, -l.style.size * 1.15 - 8, 'center', '#ffffff'); g.restore();
+    if (q.name) text(g, q.name, '', l.style, k, 'none', c.lightMap, 0, -l.style.size * 1.15 - 8, 'center', c.lightMap && l.style.look === 'plain' ? '#1b2533' : '#ffffff'); g.restore();
   });
   const part = r.parts[here.i], head = part.leg?.head ?? l.head; if (head !== 'none' && (!only || only === 'head') && part.pts.length > 1 && (f > 0 || l.legs) && (f < 1 || head !== 'dot')) {
     // direction comes from two points a fixed distance apart on screen, so bends turn it smoothly and it never flips

@@ -118,8 +118,8 @@ function Hud() {
     <div className="hud top"><span>{fmt(c.lat, 'N', 'S')}</span><span>{fmt(c.lng, 'E', 'W')}</span><span>{alt > 1e6 ? Math.round(alt / 1000).toLocaleString('en') + ' km' : alt > 1e4 ? (alt / 1000).toFixed(0) + ' km' : (alt / 1000).toFixed(1) + ' km'} up</span></div>
     <div className="tools" role="toolbar" aria-label="Camera tools">
       {TOOLS.map(([id, n, I, k]) => <button key={id} className={s.tool === id ? 'on' : ''} aria-pressed={s.tool === id} onClick={() => set({ tool: id })} title={`${n} (${k})`}><I size={17} strokeWidth={1.8} /><span>{n}</span></button>)}
-      <i /><button className={'keybtn' + (dirty ? ' hot' : '')} onClick={() => addKey()} title="Save this camera position on the timeline (K)"><Lozenge on={dirty} s={12} /><span>{dirty ? 'Set keyframe' : 'Keyframe'}</span></button>
-      <button className={'auto' + (s.auto ? ' on' : '')} aria-pressed={s.auto} onClick={() => set({ auto: !s.auto })} title="Auto: every camera change becomes a keyframe"><Magnet size={15} /><span>Auto</span></button>
+      {(!s.quick || dirty) && <i />}{(!s.quick || dirty) && <button className={'keybtn' + (dirty ? ' hot' : '')} onClick={() => addKey()} title="Save this camera position on the timeline (K)"><Lozenge on={dirty} s={12} /><span>{dirty ? 'Set keyframe' : 'Keyframe'}</span></button>}
+      {!s.quick && <button className={'auto' + (s.auto ? ' on' : '')} aria-pressed={s.auto} onClick={() => set({ auto: !s.auto })} title="Auto: every camera change becomes a keyframe"><Magnet size={15} /><span>Auto</span></button>}
     </div>
     {pick && <div className="hint live">{pick.via ? 'Click where the line should pass.' : 'Click the map to add a stop.'} <button onClick={() => set({ picking: null })}>Finish</button></div>}{dirty && !pick && <div className="hint">You moved the camera at {clock(s.t, s.project.fps)}. Set a keyframe to keep it.</div>}
   </>;

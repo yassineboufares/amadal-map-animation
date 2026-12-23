@@ -1,10 +1,12 @@
 {
   "name": "amadal-maps-animation",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Free map animation studio that runs in the browser",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p . && vite build",
+    "test": "vitest run",
+    "test:app": "node tests/smoke.cjs",
     "preview": "vite preview",
     "build:text": "VITE_PACK=text vite build --outDir dist-text && python3 data-build/text_pack.py dist-text"
   },

@@ -160,7 +160,7 @@ export class Stage {
     if (!this.cur) return; const { scene, cam, ground, t } = this.cur, g = this.overlay.getContext('2d')!; g.clearRect(0, 0, this.w, this.h); if (!this.pass.clear) vignette(g, this.w, this.h, scene.look.vignette); if (!this.pass.bare) this.drawOver(g, this.pass);
   }
   /** Draws the elements alone. The export of separate layers calls this once for every layer of the same frame. */
-  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, cam, ground, t } = this.cur; draw({ g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: ['minimal', 'street', 'topographic', 'political'].includes(scene.look.style), only: x.only, part: x.part }, scene.layers); }
+  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, cam, ground, t } = this.cur; draw({ g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: scene.look.preset === 'vintage' || ['minimal', 'street', 'topographic', 'political'].includes(scene.look.style), only: x.only, part: x.part }, scene.layers); }
   /** Called just before MapLibre draws, so the air pass matches the camera. */
   syncAir() { if (!this.cur) return; const { scene, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: scene.look.atmosphere, stars: scene.look.stars, sun: scene.look.sun, day: scene.look.style !== 'dark', off: !!this.pass.clear }; }
 

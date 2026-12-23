@@ -1,7 +1,7 @@
 import { fitZoom, DEFAULT_FOV, angle } from './camera';
 import { highlight, label, look, marker, route, scene, EARTH } from './defaults';
 import { applyMove, MOVES } from './moves';
-import { journey, journeyCamera, nameJourney } from './journey';
+import { journey, journeyCamera, nameJourney, retime } from './journey';
 import { withPreset } from './style';
 import type { Transport } from './types';
 import type { Place, PlaceType } from './places';
@@ -56,7 +56,7 @@ export const TEMPLATES: Template[] = [
     const b = both(p, q), c = { lng: (b[0] + b[2]) / 2, lat: (b[1] + b[3]) / 2 }, z = fitZoom(b, a, .72), s = scene(`${p.name} and ${q.name}`, cam(c, z), 9); s.look = withPreset(look({ clouds: 0 }), 'dark'); applyMove(s, mv('push'), { from: cam(c, z - .15, 14, 0), target: p, aspect: a, start: 0, dur: 9, power: .35, dir: 1 });
     const side = (x: Place, t: number, color: string) => [label(x.lng, x.lat, x.name, t + .9, 9 - t - .9, { place: x.id, color: '#ffffff' }), highlight(x.id, x.name, t, 9 - t, { color, fill: .5, dim: 0 })]; s.layers = [...side(p, .5, '#F5C542'), ...side(q, 2.2, '#4389B9')]; return s; } },
   { id: 'history', name: 'Historical map', note: 'Faded paper, ink borders and an old route', ask: [{ label: 'From', def: 'Marrakech', types: CITY }, { label: 'To', def: 'Timbuktu', types: CITY }], make: ([p, q], a) => {
-    const s = trip([p, q], 'car', a, {}, 'wide'), l = s.layers[0] as any; s.look = { ...withPreset(look({ clouds: 0, stars: false }), 'vintage'), labels: undefined }; Object.assign(l.legs[0], { src: 'drawn', head: 'none', dash: 'dashed', dur: 5 }); l.color = '#7a2f1c'; l.dash = 'dashed'; l.glow = 0; l.width = 5; l.style = { font: 'caslon', size: 40, weight: 400, tracking: .04, caps: false, look: 'plain' };
+    const s = trip([p, q], 'car', a, {}, 'wide'), l = s.layers[0] as any; s.look = { ...withPreset(look({ clouds: 0, stars: false }), 'vintage'), labels: undefined }; l.legs = [{ ...l.legs[0], src: 'drawn', head: 'none', dash: 'dashed', dur: 5 }]; retime(s, l); journeyCamera(s, l, a, 'wide'); l.color = '#7a2f1c'; l.dash = 'dashed'; l.glow = 0; l.width = 5; l.style = { font: 'caslon', size: 40, weight: 400, tracking: .04, caps: false, look: 'plain' };
     return s; } },
   { id: 'free', name: 'Free camera', note: 'Start with the globe and your own idea', ask: [], make: () => scene('Scene 1', EARTH, 8) },
 ];

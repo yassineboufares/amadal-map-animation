@@ -95,6 +95,8 @@ function parts(g: Graph) { const n = g.x.length, id = new Int32Array(n).fill(-1)
 /** Nearest nodes to a place, best first. */
 function nearest(g: Graph, p: LngLat, max: number, k = 24) { const x = mx(p[0]), y = my(p[1]), s = EARTH * Math.cos(p[1] * RAD), out: { n: number; d: number }[] = []; let worst = max; for (let i = 0; i < g.x.length; i++) { const d = Math.hypot(g.x[i] - x, g.y[i] - y) * s; if (d >= worst) continue; out.push({ n: i, d }); if (out.length > k * 4) { out.sort((a, b) => a.d - b.d); out.length = k; worst = out[k - 1].d; } } return out.sort((a, b) => a.d - b.d).slice(0, k); }
 
+/** Seconds lost waiting for a ferry, so a bridge wins wherever there is one. */
+const BOARD = 1800;
 /** A* on travel time. Starting and ending off the road costs walking time, so the nearest sensible road wins. */
 function search(g: Graph, A: { n: number; d: number }[], B: { n: number; d: number }[], mode: RoadMode) {
   const n = g.x.length, dist = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1), from = new Int32Array(n).fill(-1), done = new Uint8Array(n), goal = new Map(B.map(b => [b.n, b.d])), top = Math.max(...Object.values(SPEED[mode])) * 1.1 / 3.6, off = mode === 'foot' ? 1 : mode === 'rail' ? .6 : 2.2;
@@ -104,8 +106,8 @@ function search(g: Graph, A: { n: number; d: number }[], B: { n: number; d: numb
   const pop = () => { const r = heap[0], i = heap.pop()!, p = pri.pop()!; if (heap.length) { let c = 0; for (;;) { let l = c * 2 + 1; if (l >= heap.length) break; if (l + 1 < heap.length && pri[l + 1] < pri[l]) l++; if (pri[l] >= p) break; heap[c] = heap[l]; pri[c] = pri[l]; c = l; } heap[c] = i; pri[c] = p; } return r; };
   for (const a of A) { const s = a.d / off; if (s < dist[a.n]) { dist[a.n] = s; push(a.n, s + h(a.n)); } }
   let best = Infinity, end = -1;
-  while (heap.length) { if (pri[0] >= best) break; const a = pop(); if (done[a]) continue; done[a] = 1; const gd = goal.get(a); if (gd !== undefined && dist[a] + gd / off < best) { best = dist[a] + gd / off; end = a; } for (let e = g.head[a]; e >= 0; e = g.next[e]) { const b = g.to[e], d = dist[a] + g.sec[e]; if (d < dist[b]) { dist[b] = d; from[b] = a; via[b] = e; push(b, d + h(b)); } } }
-  if (end < 0) return null; const ids: number[] = []; let m = 0, s = 0, ferry = false; for (let i = end; i >= 0; i = from[i]) { ids.push(i); if (via[i] >= 0) { m += g.len[via[i]]; s += g.sec[via[i]]; if (g.kind[via[i]]) ferry = true; } } ids.reverse();
+  while (heap.length) { if (pri[0] >= best) break; const a = pop(); if (done[a]) continue; done[a] = 1; const gd = goal.get(a); if (gd !== undefined && dist[a] + gd / off < best) { best = dist[a] + gd / off; end = a; } for (let e = g.head[a]; e >= 0; e = g.next[e]) { const b = g.to[e], board = g.kind[e] && !(via[a] >= 0 && g.kind[via[a]]) ? BOARD : 0, d = dist[a] + g.sec[e] + board; if (d < dist[b]) { dist[b] = d; from[b] = a; via[b] = e; push(b, d + h(b)); } } }
+  if (end < 0) return null; const ids: number[] = []; let m = 0, s = 0, ferry = false; for (let i = end; i >= 0; i = from[i]) { ids.push(i); if (via[i] >= 0) { m += g.len[via[i]]; s += g.sec[via[i]]; if (g.kind[via[i]]) { ferry = true; if (!(via[from[i]] >= 0 && g.kind[via[from[i]]])) s += BOARD; } } } ids.reverse();
   return { path: ids.map(i => ll(g.x[i], g.y[i])), meters: m, seconds: s, ferry };
 }
 
