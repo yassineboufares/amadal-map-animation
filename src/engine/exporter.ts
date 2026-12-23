@@ -10,7 +10,7 @@ import { NOW, PICTURE, mixFrames } from './mix';
 import type { Sink } from './zip';
 import type { Layer } from './types';
 
-export interface ExportOptions { height: number; fps: number; quality: 'good' | 'high' | 'max'; format: Format; scenes: number[]; credit: string; /** Named in the notes that come with separate layers. */ sources?: string }
+export interface ExportOptions { height: number; fps: number; quality: 'good' | 'high' | 'max'; format: Format; scenes: number[]; /** Only this part of the one scene, in seconds. */ area?: [number, number]; credit: string; /** Named in the notes that come with separate layers. */ sources?: string }
 /** `alpha` is a WebM film with a clear background, `png` a sequence of clear pictures, `layers` the base film and every kind of element apart. */
 export type Format = 'mp4' | 'webm' | 'alpha' | 'png' | 'layers';
 export interface Progress { frame: number; total: number; left: number; late: number; preview: HTMLCanvasElement }
@@ -60,12 +60,12 @@ export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress)
     await fontsReady(); await Promise.all(stages.map(s => s.init(w, h)));
     const src = out && new CanvasSource(canvas, { codec: webm ? 'vp9' : 'avc', bitrate: Math.round(Math.max(4e6, w * h * o.fps * bpp)), keyFrameInterval: 1, latencyMode: 'quality', ...(o.format === 'alpha' ? { alpha: 'keep' as const } : {}) });
     if (out && src) { out.addVideoTrack(src, { frameRate: o.fps }); await out.start(); }
-    const jobs = o.scenes.map(i => ({ i, s: p.scenes[i], n: Math.max(1, Math.round(p.scenes[i].dur * o.fps)) })), total = jobs.reduce((a, j) => a + j.n, 0); let k = 0, late = 0;
+    const jobs = o.scenes.map(i => { const s = p.scenes[i], [a, b] = o.area ?? [0, s.dur], from = Math.round(a * o.fps); return { i, s, from, n: Math.max(1, Math.round(b * o.fps) - from) }; }), total = jobs.reduce((a, j) => a + j.n, 0); let k = 0, late = 0;
     for (const j of jobs) {
       await Promise.all(stages.map(s => s.prepare(j.s))); const prev = o.scenes.includes(j.i - 1) ? p.scenes[j.i - 1] : undefined, tr = j.s.trans, fades = PICTURE.has(tr.kind);
       for (let f = 0; f < j.n; f++, k++) {
         if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
-        const t = f / o.fps, no = String(k + 1).padStart(6, '0'), mixing = prev && fades && t < tr.dur, u = (t + 1 / o.fps) / (tr.dur + 1 / o.fps); st.show(p, j.s, prev, t); if (!await st.settle(20000)) late++;
+        const t = (f + j.from) / o.fps, no = String(k + 1).padStart(6, '0'), mixing = prev && fades && t < tr.dur, u = (t + 1 / o.fps) / (tr.dur + 1 / o.fps); st.show(p, j.s, prev, t); if (!await st.settle(20000)) late++;
         if (clear) {
           tg.clearRect(0, 0, w, h); st.compose(tg, true); if (mixing) blendClear(g, tr, u, tmp, haveLast ? last : null, w, h); else { g.clearRect(0, 0, w, h); g.drawImage(tmp, 0, 0); }
           if (f === j.n - 1) { const q = last.getContext('2d')!; q.clearRect(0, 0, w, h); q.drawImage(canvas, 0, 0); haveLast = true; }

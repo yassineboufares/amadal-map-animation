@@ -15,7 +15,7 @@ import { PRESETS, applyPreset, makeFx, suits, type Preset as FxPreset } from '..
 import { transOf } from '../engine/mix';
 import { lookAt } from '../engine/stage';
 import type { Place } from '../engine/places';
-import { saveProject } from '../engine/storage';
+import { guard, saveProject } from '../engine/storage';
 import { elementsFor } from '../engine/templates';
 import type { Cam, Channel, Ease, Fx, Key, Layer, Leg, MotionClip, Project, RouteLayer, Scene, Stop, Track, TransitionKind, Transport } from '../engine/types';
 import { channels, clamp, lifeStart, ratio, uid } from '../engine/types';
@@ -66,16 +66,16 @@ export function edit(f: (p: Project) => void, tag = '') {
 }
 export const editScene = (f: (s: Scene) => void, tag = '') => { const id = get().sceneId; edit(p => f(p.scenes.find(x => x.id === id)!), tag); };
 export const editLayer = (id: string, f: (l: any) => void, tag = '') => editScene(s => { const i = s.layers.findIndex(l => l.id === id); if (i >= 0) { f(s.layers[i]); } }, tag && tag + id);
-async function saveNow() { clearTimeout(saveTimer); saveTimer = 0; const p = get().project, ok = await saveProject(p); if (!saveTimer) set({ saved: ok ? 'saved' : 'failed' }); }
-function queueSave() { set({ saved: 'saving' }); clearTimeout(saveTimer); saveTimer = window.setTimeout(saveNow, 700); }
-globalThis.addEventListener?.('pagehide', () => { if (saveTimer) void saveNow(); });
+async function saveNow(closing = false) { clearTimeout(saveTimer); saveTimer = 0; const p = get().project, ok = await saveProject(p, closing); if (!saveTimer) set({ saved: ok ? 'saved' : 'failed' }); }
+function queueSave() { set({ saved: 'saving' }); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => saveNow(), 700); }
+globalThis.addEventListener?.('pagehide', () => { if (saveTimer) void saveNow(true); });
 const travel = (from: 'past' | 'future') => { const s = get(), to = from === 'past' ? 'future' : 'past', p = s[from].at(-1); if (!p) return; group = ''; queueMicrotask(ensureRoutes); const id = p.scenes.some(x => x.id === s.sceneId) ? s.sceneId : p.scenes[0].id; set({ project: p, [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], sceneId: id, view: null, keys: [] } as any); const l = get(); if (l.sel.kind === 'layer' && !curLayer() || l.sel.kind === 'move' && !curMove()) set({ sel: { kind: 'camera' } }); queueSave(); };
 export const undo = () => travel('past'), redo = () => travel('future');
 let toastTimer = 0;
 export const toast = (m: string) => { set({ toast: m }); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => set({ toast: '' }), 3600); };
 
 // ---------- project and scenes
-export function openProject(p: Project) { queueMicrotask(ensureRoutes); p.scenes.forEach(s => s.layers.forEach(l => { l.outDur ??= .6; })); set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, screen: 'studio', past: [], future: [], sel: { kind: 'camera' }, keys: [], playing: false, target: null, range: null, picking: null }); queueSave(); }
+export function openProject(p: Project) { guard(p.id); queueMicrotask(ensureRoutes); p.scenes.forEach(s => s.layers.forEach(l => { l.outDur ??= .6; })); set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, screen: 'studio', past: [], future: [], sel: { kind: 'camera' }, keys: [], playing: false, target: null, range: null, picking: null }); queueSave(); }
 export function addScene(s: Scene, fresh = false) {
   if (fresh) { openProject(D.project(s.name, [{ ...s, trans: { kind: 'cut', dur: 1.5 } }])); return; }
   queueMicrotask(ensureRoutes); edit(p => { const i = p.scenes.findIndex(x => x.id === get().sceneId); p.scenes.splice(i + 1, 0, s); }); set({ screen: 'studio' }); goScene(s.id);

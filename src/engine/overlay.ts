@@ -76,7 +76,7 @@ export function draw(c: DrawCtx, layers: Layer[]) {
 // ---------- parts of the animations
 /** Uncovers an element from one side. */
 function cover(g: G, k: Pose['masks'][number], w: number, h: number, l: Layer) {
-  const pad = 30, W = w + pad * 2, H = h + pad * 2, tall = l.type === 'image' ? h / 2 + 34 : 0, c = Math.cos(k.dir), s = -Math.sin(k.dir), R = (Math.abs(c) * W + Math.abs(s) * H) / 2, e = -R + 2 * R * k.f + (k.soft > 0 ? k.soft * R * (k.f - 1) * .5 : 0); g.translate(0, -tall); g.beginPath(); const px = -s, py = c, far = R * 2 + 400;
+  if (k.f >= 1) return; const pad = 30 + (l.type === 'label' ? l.style.size * .8 : 0), W = w + pad * 2, H = h + pad * 2, tall = l.type === 'image' ? h / 2 + 34 : 0, c = Math.cos(k.dir), s = -Math.sin(k.dir), R = (Math.abs(c) * W + Math.abs(s) * H) / 2, e = -R + 2 * R * k.f + (k.soft > 0 ? k.soft * R * (k.f - 1) * .5 : 0); g.translate(0, -tall); g.beginPath(); const px = -s, py = c, far = R * 2 + 400;
   g.moveTo(c * e + px * far, s * e + py * far); g.lineTo(c * e - px * far, s * e - py * far); g.lineTo(-c * far - px * far, -s * far - py * far); g.lineTo(-c * far + px * far, -s * far + py * far); g.closePath(); g.clip(); g.translate(0, tall); if (k.soft > 0) g.globalAlpha *= clamp(k.f * (1 + k.soft * 1.5), 0, 1);
 }
 /** Rings, light and shadow that lie on the ground below a point. */
@@ -93,7 +93,8 @@ function under(g: G, l: Layer, z: Pose, a: number, t: number) {
 }
 /** Four corners that close in and turn until they hold the place. */
 function brackets(g: G, size: number, f: Fx, u: number, color: string) { const R = size * fxV(f, 'size') * f.power * (1 + (1 - u) * 2.2) * .5, b = R * .5; g.save(); g.rotate((1 - u) * Math.PI * .75 * (f.rev ? -1 : 1)); g.globalAlpha *= clamp(u * 3, 0, 1); g.strokeStyle = f.color ?? color; g.lineWidth = Math.max(2, size * .055); g.lineCap = 'butt'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 6; for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(R - b, -R); g.lineTo(R, -R); g.lineTo(R, -R + b); g.stroke(); } if (u > .92) { g.globalAlpha *= (u - .92) / .08; g.beginPath(); for (const [x, y] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { g.moveTo(x * R * .72, y * R * .72); g.lineTo(x * R * 1.05, y * R * 1.05); } g.stroke(); } g.restore(); }
-const rtl = (s: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(s);
+/** Which way a line runs: its first letter decides, as in any text editor. */
+const rtl = (s: string) => /^[^A-Za-z\u00c0-\u058f\u2d30-\u2d7f]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(s);
 /** A line grows from the place, turns, and the text comes out above it. */
 function callout(g: G, f: Fx, u: number, str: string, sub: string, st: TextStyle, color: string, lightMap: boolean) {
   const x = fxV(f, 'x'), y = -fxV(f, 'y'), col = f.color ?? '#F5C542', a = clamp(u / .45, 0, 1), b = clamp((u - .35) / .45, 0, 1), k = clamp((u - .5) / .5, 0, 1), side = x < 0 ? -1 : 1, sty = st.look === 'tag' ? { ...st, look: 'plain' as const } : st, w = width(g, str, sub, sty) + 18;
@@ -106,7 +107,7 @@ function lower(g: G, str: string, sub: string, st: TextStyle, f: Fx, u: number, 
   g.save(); g.fillStyle = col; const hh = (H + st.size * .2) * e(a); g.fillRect(side > 0 ? L : L - bar, -hh / 2, bar, hh); const slide = (k: number, y: number, h: number, draw: (x: number) => void) => { if (k <= 0) return; g.save(); g.beginPath(); g.rect(side > 0 ? L + gap - 6 : L - gap - W - 60, y - 14, W + 66, h + 28); g.clip(); g.globalAlpha *= Math.min(1, k * 2); draw((1 - e(k)) * -(W + 20) * side); g.restore(); };
   const cx = L + (gap + W / 2) * side, wide = (s: string, z: TextStyle) => width(g, s, '', z), edge = (w: number) => side > 0 ? L + gap + w / 2 : L - gap - w / 2; void cx; slide(k1, -H / 2, H1, x => text(g, str, '', st, 1, 'none', lightMap, edge(wide(str, st)) + x, -H / 2 + H1 / 2, 'center', color)); if (sub) { const z = { ...st, size: st.size * .46, weight: 500, tracking: .04, caps: false }; slide(k2, -H / 2 + H1, st.size * .7, x => text(g, sub, '', z, 1, 'none', lightMap, edge(wide(sub, z)) + x, -H / 2 + H1 + st.size * .4, 'center', color)); } g.restore();
 }
-const setFont = (g: G, st: TextStyle, size = st.size, weight = st.weight, tr = st.tracking) => { const f = FONT[st.font]; g.fontStretch = f.stretch; g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; };
+const setFont = (g: G, st: TextStyle, size = st.size, weight = st.weight, tr = st.tracking) => { const f = FONT[st.font]; g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
 function width(g: G, str: string, sub: string, st: TextStyle) { g.save(); setFont(g, st); let w = Math.max(...(st.caps ? str.toLocaleUpperCase() : str).split('\n').map(l => g.measureText(l).width - st.tracking * st.size)); if (sub) { setFont(g, st, st.size * .42, 500, .04); w = Math.max(w, g.measureText(sub).width); } g.restore(); return w; }
 /** A circle measured in kilometres, so it bends with the Earth. */
 function circle(c: DrawCtx, P: Projector, l: ShapeLayer, k: number) {
@@ -133,7 +134,7 @@ export function vignette(g: G, w: number, h: number, v: number) {
 }
 /** Width and height of an element in frame pixels, for its anchor, for picking it up and for the outline around it. */
 export function extent(g: G, l: Layer): [number, number] {
-  if (l.type === 'image') return [l.size, l.size / l.ratio]; if (l.type === 'shape') return [l.w, l.form === 'rect' ? l.h : Math.max(30, l.stroke * 6)]; if (l.type !== 'label' && l.type !== 'marker') return [0, 0]; const st = l.style, f = FONT[st.font]; g.save(); g.fontStretch = f.stretch; g.letterSpacing = `${st.tracking * st.size}px`; g.font = `${st.weight} ${st.size}px ${f.css}${FALLBACK}`;
+  if (l.type === 'image') return [l.size, l.size / l.ratio]; if (l.type === 'shape') return [l.w, l.form === 'rect' ? l.h : Math.max(30, l.stroke * 6)]; if (l.type !== 'label' && l.type !== 'marker') return [0, 0]; const st = l.style, f = FONT[st.font]; g.save(); g.letterSpacing = `${st.tracking * st.size}px`; g.font = `${st.weight} ${st.size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch;
   const ls = (st.caps ? l.text.toLocaleUpperCase() : l.text).split('\n'), w = Math.max(...ls.map(x => g.measureText(x).width)); g.restore(); return l.type === 'label' ? [w, st.size * 1.12 * ls.length + (l.sub ? st.size * .63 : 0)] : [l.size + (l.text ? w * 2 : 0), Math.max(l.size, st.size)];
 }
 const rr = (g: G, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -159,9 +160,9 @@ function marker(g: G, shape: string, z: number, color: string, p: Phase, left: n
 }
 
 function text(g: G, str: string, sub: string, st: TextStyle, k: number, anim: string, lightMap: boolean, x: number, y: number, align: 'left' | 'center', color: string, z?: Pose | null) {
-  if (z?.space) st = { ...st, tracking: st.tracking + z.space }; const f = FONT[st.font], set = (size: number, weight: number, tr: number) => { g.fontStretch = f.stretch; g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; };
+  if (z?.space) st = { ...st, tracking: st.tracking + z.space }; const f = FONT[st.font], set = (size: number, weight: number, tr: number) => { g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
   const lines = (st.caps ? str.toLocaleUpperCase() : str).split('\n'), lh = st.size * 1.12, ss = st.size * .42;
-  set(st.size, st.weight, st.tracking); g.textBaseline = 'middle'; g.textAlign = 'left'; g.direction = 'ltr';
+  set(st.size, st.weight, st.tracking); g.textBaseline = 'middle'; g.textAlign = 'left';
   const tr = st.tracking * st.size, ws = lines.map(l => g.measureText(l).width - tr); let W = Math.max(...ws), H = lh * lines.length;
   let sw = 0; if (sub) { set(ss, 500, .04); sw = g.measureText(sub).width; W = Math.max(W, sw); H += ss * 1.5; }
   const L = align === 'center' ? x - W / 2 : x, T = y - H / 2, light = lum(color) > .55;
@@ -171,7 +172,7 @@ function text(g: G, str: string, sub: string, st: TextStyle, k: number, anim: st
     const px = st.size * .55, py = st.size * .3; g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24; g.fillStyle = 'rgba(16,27,42,.82)'; rr(g, L - px, T - py, W + px * 2, H + py * 2, st.size * .28); g.fill(); g.restore();
     g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1.5; g.stroke();
   } else { g.shadowColor = light ? 'rgba(4,10,20,.75)' : 'rgba(255,255,255,.7)'; g.shadowBlur = st.size * .35; }
-  const put = (s: string, X: number, Y: number, c: string) => { g.fillStyle = c; g.fillText(s, X, Y); if (st.look !== 'tag') g.fillText(s, X, Y); };
+  const put = (s: string, X: number, Y: number, c: string) => { g.fillStyle = c; g.direction = rtl(s) ? 'rtl' : 'ltr'; g.fillText(s, X, Y); if (st.look !== 'tag') g.fillText(s, X, Y); };
   set(st.size, st.weight, st.tracking);
   const ink = st.look === 'tag' && !light ? '#E8EDF2' : color, pen = z?.letters; if (pen) { reveal(g, lines, pen, i => align === 'center' ? x - ws[i] / 2 : L, i => T + lh * (i + .5), ws, st, (s, X, Y) => put(s, X, Y, ink), ink); if (sub) g.globalAlpha *= clamp(pen.f * 3 - 2, 0, 1); }
   else lines.forEach((l, i) => put(l, align === 'center' ? x - ws[i] / 2 : L, T + lh * (i + .5), ink));
@@ -182,9 +183,9 @@ function text(g: G, str: string, sub: string, st: TextStyle, k: number, anim: st
 const cuts = new Map<string, number[]>(); let words: Intl.Segmenter | null = null, chars: Intl.Segmenter | null = null;
 /** Shows a text piece by piece. The whole line is always set at once and only uncovered in cells, so joined scripts such as Arabic keep their joined letters. */
 function reveal(g: G, lines: string[], pen: NonNullable<Pose['letters']>, X: (i: number) => number, Y: (i: number) => number, ws: number[], st: TextStyle, put: (s: string, x: number, y: number) => void, ink: string) {
-  const byWord = pen.how === 'words', cells = lines.map((s, i) => { const key = [byWord, g.font, g.letterSpacing, s].join('|'); let c = cuts.get(key); if (!c) { const seg = byWord ? words ??= new Intl.Segmenter(undefined, { granularity: 'word' }) : chars ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' }), at: number[] = [0]; for (const q of seg.segment(s)) { const end = q.index + q.segment.length; if (byWord && !(q as any).isWordLike) { if (at.length > 1) at[at.length - 1] = end; continue; } at.push(end); } if (at[at.length - 1] < s.length) at.push(s.length); c = at.map(n => n >= s.length ? ws[i] : g.measureText(s.slice(0, n)).width); if (cuts.size > 400) cuts.clear(); cuts.set(key, c); } return c; }), total = cells.reduce((a, c) => a + c.length - 1, 0); let done = 0;
+  const cells = lines.map((s, i) => { const byWord = pen.how === 'words' || /[\u0590-\u08ff]/.test(s) && /[A-Za-z\u00c0-\u024f]/.test(s), key = [byWord, g.font, g.fontStretch, g.letterSpacing, s].join('|'); let c = cuts.get(key); if (!c) { const seg = byWord ? words ??= new Intl.Segmenter(undefined, { granularity: 'word' }) : chars ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' }), at: number[] = [0]; for (const q of seg.segment(s)) { const end = q.index + q.segment.length; if (byWord && !(q as any).isWordLike) { if (at.length > 1) at[at.length - 1] = end; continue; } at.push(end); } if (at[at.length - 1] < s.length) at.push(s.length); c = at.map(n => n >= s.length ? ws[i] : g.measureText(s.slice(0, n)).width); if (cuts.size > 400) cuts.clear(); cuts.set(key, c); } return c; }), total = cells.reduce((a, c) => a + c.length - 1, 0); let done = 0;
   lines.forEach((s, i) => {
-    const c = cells[i], n = c.length - 1, right = rtl(s), x0 = X(i), y = Y(i), H = st.size * 1.7, part = (a: number, b: number, dy: number, al: number) => { if (al <= 0) return; g.save(); const u = right ? x0 + ws[i] - c[b] : x0 + c[a], v = right ? x0 + ws[i] - c[a] : x0 + c[b]; g.beginPath(); g.rect(u - (a === 0 && !right || b === n && right ? 40 : 0), y - H / 2 - 40, v - u + (b === n && !right || a === 0 && right || a === 0 && !right || b === n && right ? 40 : 0) + (a === 0 && b === n ? 40 : 0), H + 80); g.clip(); g.globalAlpha *= al; g.translate(0, dy); put(s, x0, y); g.restore(); };
+    const c = cells[i], n = c.length - 1, right = rtl(s), x0 = X(i), y = Y(i), H = st.size * 1.7, far = 40 + st.size, part = (a: number, b: number, dy: number, al: number) => { if (al <= 0) return; g.save(); const first = right ? b === n : a === 0, last = right ? a === 0 : b === n, u = (right ? x0 + ws[i] - c[b] : x0 + c[a]) - (first ? far : 0), v = (right ? x0 + ws[i] - c[a] : x0 + c[b]) + (last ? far : 0); g.beginPath(); g.rect(u, y - H / 2 - far, v - u, H + far * 2); g.clip(); g.globalAlpha *= al; g.translate(0, dy); put(s, x0, y); g.restore(); };
     if (pen.how === 'type') { const k = clamp(Math.floor(pen.f * total + 1e-6) - done, 0, n); if (k > 0) part(0, k, 0, 1); if (pen.caret && k > 0 && (k < n || i === lines.length - 1) || pen.caret && k === 0 && i === 0) { const e = right ? x0 + ws[i] - c[k] : x0 + c[k]; g.fillStyle = ink; g.fillRect(e + (right ? -st.size * .1 : st.size * .04), y - st.size * .48, Math.max(2, st.size * .05), st.size * .92); } }
     else { const soft = Math.max(1, pen.soft * total * .8), head = pen.f * (total + soft); let k = 0; while (k < n && head - (done + k) >= soft) k++; if (k) part(0, k, 0, 1); for (let j = k; j < n; j++) { const q = clamp((head - (done + j)) / soft, 0, 1); if (q <= 0) break; part(j, j + 1, (1 - q) ** 2.2 * pen.far, q); } }
     done += n;
