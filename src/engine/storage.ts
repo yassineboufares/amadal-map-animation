@@ -2,7 +2,13 @@
 import type { Project } from './types';
 import { upgrade } from './migrate';
 const open = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('amadal', 1); r.onupgradeneeded = () => { r.result.createObjectStore('projects', { keyPath: 'id' }); r.result.createObjectStore('presets', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-async function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { const d = await open(); return new Promise((ok, no) => { const r = f(d.transaction(store, mode).objectStore(store)); r.onsuccess = () => { ok(r.result); d.close(); }; r.onerror = () => { no(r.error); d.close(); }; }); }
+/** One lasting connection, so the last save can still go out while the page is closing. */
+let db: IDBDatabase | null = null;
+function run<T>(d: IDBDatabase, store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => no(t.error ?? r.error); t.commit?.(); }); }
+async function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  if (db) try { return await run(db, store, mode, f); } catch (e) { if ((e as DOMException)?.name !== 'InvalidStateError') throw e; db = null; }
+  const d = await open(); d.onversionchange = () => { d.close(); if (db === d) db = null; }; d.onclose = () => { if (db === d) db = null; }; db = d; return run(d, store, mode, f);
+}
 export const saveProject = (p: Project) => tx('projects', 'readwrite', s => s.put(JSON.parse(JSON.stringify({ ...p, updated: Date.now() })))).then(() => true, () => false);
 export const listProjects = (): Promise<Project[]> => tx<Project[]>('projects', 'readonly', s => s.getAll()).then(l => l.map(upgrade).sort((a, b) => b.updated - a.updated), () => []);
 export const deleteProject = (id: string) => tx('projects', 'readwrite', s => s.delete(id)).catch(() => {});

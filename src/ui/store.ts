@@ -51,7 +51,9 @@ export function edit(f: (p: Project) => void, tag = '') {
 }
 export const editScene = (f: (s: Scene) => void, tag = '') => { const id = get().sceneId; edit(p => f(p.scenes.find(x => x.id === id)!), tag); };
 export const editLayer = (id: string, f: (l: any) => void, tag = '') => editScene(s => { const i = s.layers.findIndex(l => l.id === id); if (i >= 0) { f(s.layers[i]); } }, tag && tag + id);
-function queueSave() { set({ saved: 'saving' }); clearTimeout(saveTimer); saveTimer = window.setTimeout(async () => set({ saved: await saveProject(get().project) ? 'saved' : 'failed' }), 700); }
+async function saveNow() { clearTimeout(saveTimer); saveTimer = 0; const p = get().project, ok = await saveProject(p); if (!saveTimer) set({ saved: ok ? 'saved' : 'failed' }); }
+function queueSave() { set({ saved: 'saving' }); clearTimeout(saveTimer); saveTimer = window.setTimeout(saveNow, 700); }
+globalThis.addEventListener?.('pagehide', () => { if (saveTimer) void saveNow(); });
 const travel = (from: 'past' | 'future') => { const s = get(), to = from === 'past' ? 'future' : 'past', p = s[from].at(-1); if (!p) return; group = ''; queueMicrotask(ensureRoutes); const id = p.scenes.some(x => x.id === s.sceneId) ? s.sceneId : p.scenes[0].id; set({ project: p, [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], sceneId: id, view: null, keys: [] } as any); const l = get(); if (l.sel.kind === 'layer' && !curLayer()) set({ sel: { kind: 'camera' } }); queueSave(); };
 export const undo = () => travel('past'), redo = () => travel('future');
 let toastTimer = 0;
