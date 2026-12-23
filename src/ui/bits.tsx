@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bezier } from '../engine/camera';
+import { segCurve } from '../engine/anim';
 import { SWATCHES } from '../engine/defaults';
 import type { Ease } from '../engine/types';
 
@@ -21,10 +22,10 @@ export function Wordmark({ h = 13 }: { h?: number }) {
 }
 export const Lozenge = ({ on = false, dim = false, s = 10 }: { on?: boolean; dim?: boolean; s?: number }) => <svg width={s} height={s} viewBox="0 0 12 12" className={'loz' + (on ? ' on' : '') + (dim ? ' dim' : '')} aria-hidden="true"><path d="M6 .8 11.2 6 6 11.2.8 6Z" /></svg>;
 
-export function Slider({ label, v, min, max, step = .01, fmt, on, unit = '', lead, log }: { label: string; v: number; min: number; max: number; step?: number; fmt?: (v: number) => string; on: (v: number) => void; unit?: string; lead?: ReactNode; log?: boolean }) {
+export function Slider({ label, v, min, max, step = .01, fmt, on, unit = '', lead, log, mul = 1 }: { mul?: number; label: string; v: number; min: number; max: number; step?: number; fmt?: (v: number) => string; on: (v: number) => void; unit?: string; lead?: ReactNode; log?: boolean }) {
   const f = log ? (x: number) => Math.log(x) : (x: number) => x, g = log ? (x: number) => Math.exp(x) : (x: number) => x;
   const pct = Math.min(100, Math.max(0, (f(v) - f(min)) / (f(max) - f(min)) * 100));
-  return <div className="row slider">{lead}<label><span>{label}</span><input type="range" min={f(min)} max={f(max)} step={log ? .001 : step} value={f(v)} style={{ '--p': pct + '%' } as any} onChange={e => on(g(+e.target.value))} aria-label={label} /></label><Num v={v} step={step} on={on} fmt={fmt} unit={unit} label={label} /></div>;
+  return <div className="row slider">{lead}<label><span>{label}</span><input type="range" min={f(min)} max={f(max)} step={log ? .001 : step} value={f(v)} style={{ '--p': pct + '%' } as any} onChange={e => on(g(+e.target.value))} aria-label={label} /></label><Num v={v * mul} step={step * mul} on={x => on(x / mul)} fmt={fmt} unit={unit} label={label} /></div>;
 }
 export function Num({ v, on, step = .1, fmt, unit = '', label, min = -Infinity, max = Infinity }: { v: number; on: (v: number) => void; step?: number; fmt?: (v: number) => string; unit?: string; label: string; min?: number; max?: number }) {
   const [txt, setTxt] = useState<string | null>(null), show = fmt ? fmt(v) : (Math.round(v / step) * step).toFixed(step >= 1 ? 0 : step >= .1 ? 1 : 2), d = useRef<{ x: number; v: number; moved: boolean } | null>(null);
@@ -44,8 +45,8 @@ export function Pick({ label, v, opts, on }: { label: string; v: string; opts: [
 export function Toggle({ label, v, on, note }: { label: string; v: boolean; on: (v: boolean) => void; note?: string }) {
   return <label className="row toggle"><span>{label}{note && <small>{note}</small>}</span><input type="checkbox" role="switch" checked={v} onChange={e => on(e.target.checked)} /></label>;
 }
-export function Color({ label, v, on }: { label: string; v: string; on: (v: string) => void }) {
-  return <div className="row color"><span>{label}</span><div>{SWATCHES.map(c => <button key={c} style={{ background: c }} className={c.toLowerCase() === v.toLowerCase() ? 'on' : ''} aria-label={`Colour ${c}`} onClick={() => on(c)} />)}<input type="color" value={v} onChange={e => on(e.target.value)} aria-label="Custom colour" /></div></div>;
+export function Color({ label, v, on, lead }: { label: string; v: string; on: (v: string) => void; lead?: ReactNode }) {
+  return <div className="row color">{lead}<span>{label}</span><div>{SWATCHES.map(c => <button key={c} style={{ background: c }} className={c.toLowerCase() === v.toLowerCase() ? 'on' : ''} aria-label={`Colour ${c}`} onClick={() => on(c)} />)}<input type="color" value={v} onChange={e => on(e.target.value)} aria-label="Custom colour" /></div></div>;
 }
 export function Text({ label, v, on, area, dir }: { label: string; v: string; on: (v: string) => void; area?: boolean; dir?: string }) {
   return <label className="row text"><span>{label}</span>{area ? <textarea rows={2} dir="auto" value={v} onChange={e => on(e.target.value)} /> : <input dir={dir ?? 'auto'} value={v} onChange={e => on(e.target.value)} />}</label>;
@@ -54,7 +55,7 @@ export function Group({ title, children, open = true, extra }: { title: string; 
   const [o, setO] = useState(open); return <section className="group"><header><button aria-expanded={o} onClick={() => setO(!o)}>{title}<svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>{extra}</header>{o && <div>{children}</div>}</section>;
 }
 export function Curve({ e, w = 40, h = 24 }: { e: Ease; w?: number; h?: number }) {
-  const n = 24, y = (x: number) => e.k === 'bezier' ? bezier(e.p, x) : e.k === 'hold' ? (x < 1 ? 0 : 1) : x; const d = Array.from({ length: n + 1 }, (_, i) => `${i ? 'L' : 'M'}${3 + i / n * (w - 6)} ${h - 4 - y(i / n) * (h - 8)}`).join('');
+  const n = 24, y = (x: number) => e.k === 'bezier' ? bezier(e.p, x) : e.k === 'hold' ? (x < 1 ? 0 : 1) : e.k === 'free' ? Math.max(-.2, Math.min(1.2, segCurve(e, 1, 1, x))) : x; const d = Array.from({ length: n + 1 }, (_, i) => `${i ? 'L' : 'M'}${3 + i / n * (w - 6)} ${h - 4 - y(i / n) * (h - 8)}`).join('');
   return <svg width={w} height={h} aria-hidden="true"><path d={e.k === 'smooth' ? `M3 ${h - 4}C${w * .3} ${h * .7} ${w * .3} ${h * .3} ${w / 2} ${h / 2}S${w * .8} ${h * .1} ${w - 3} 4` : d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
 /** Drag helper: reports the distance from the start and tidies up its listeners. */

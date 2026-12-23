@@ -1,18 +1,19 @@
 /* Projects are kept in this browser (IndexedDB) and can be saved to a file at any time. */
 import type { Project } from './types';
+import { upgrade } from './migrate';
 const open = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('amadal', 1); r.onupgradeneeded = () => { r.result.createObjectStore('projects', { keyPath: 'id' }); r.result.createObjectStore('presets', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { const d = await open(); return new Promise((ok, no) => { const r = f(d.transaction(store, mode).objectStore(store)); r.onsuccess = () => { ok(r.result); d.close(); }; r.onerror = () => { no(r.error); d.close(); }; }); }
 export const saveProject = (p: Project) => tx('projects', 'readwrite', s => s.put(JSON.parse(JSON.stringify({ ...p, updated: Date.now() })))).then(() => true, () => false);
-export const listProjects = (): Promise<Project[]> => tx<Project[]>('projects', 'readonly', s => s.getAll()).then(l => l.sort((a, b) => b.updated - a.updated), () => []);
+export const listProjects = (): Promise<Project[]> => tx<Project[]>('projects', 'readonly', s => s.getAll()).then(l => l.map(upgrade).sort((a, b) => b.updated - a.updated), () => []);
 export const deleteProject = (id: string) => tx('projects', 'readwrite', s => s.delete(id)).catch(() => {});
-export interface Preset { id: string; name: string; kind: 'camera' | 'element'; data: any }
+export interface Preset { id: string; name: string; kind: 'camera' | 'element' | 'style'; data: any }
 export const savePreset = (p: Preset) => tx('presets', 'readwrite', s => s.put(p)).catch(() => {});
 export const listPresets = (): Promise<Preset[]> => tx<Preset[]>('presets', 'readonly', s => s.getAll()).catch(() => []);
 export const deletePreset = (id: string) => tx('presets', 'readwrite', s => s.delete(id)).catch(() => {});
 /** Checks a file before it is trusted as a project. */
 export function parseProject(text: string): Project {
-  const p = JSON.parse(text); if (p?.v !== 1 || !Array.isArray(p.scenes) || !p.scenes.length || !p.scenes.every((s: any) => s?.cam?.pos && s.look && Array.isArray(s.layers) && s.dur > 0)) throw new Error('This file is not an Amadal project.');
-  return p;
+  const p = JSON.parse(text); if ((p?.v !== 1 && p?.v !== 2) || !Array.isArray(p.scenes) || !p.scenes.length || !p.scenes.every((s: any) => s?.cam?.pos && s.look && Array.isArray(s.layers) && s.dur > 0)) throw new Error('This file is not an Amadal project.');
+  return upgrade(p);
 }
 
 type Saver = { save(x: { filename: string; data: Blob }): Promise<unknown> };

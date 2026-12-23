@@ -3,13 +3,13 @@ import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, StreamTarget, WebM
 import { Stage, tick } from './stage';
 import { fontsReady } from '../ui/fonts';
 import type { Project, Scene } from './types';
-import { ASPECT } from './types';
+import { ratio } from './types';
 
 export interface ExportOptions { height: number; fps: number; quality: 'good' | 'high' | 'max'; format: 'mp4' | 'webm'; scenes: number[]; credit: string }
 export interface Progress { frame: number; total: number; left: number; late: number; preview: HTMLCanvasElement }
 /** Output size. The number picked is the short side, as video people name formats. */
 export function outSize(p: Project, short: number) {
-  const a = ASPECT[p.aspect], even = (x: number) => Math.round(x / 2) * 2;
+  const a = ratio(p), even = (x: number) => Math.round(x / 2) * 2;
   if (p.aspect === '21:9') return { w: even(short * 16 / 9), h: even(short * 16 / 9 / a) };
   return a >= 1 ? { w: even(short * a), h: short } : { w: short, h: even(short / a) };
 }

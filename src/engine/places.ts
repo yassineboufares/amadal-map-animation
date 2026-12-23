@@ -1,4 +1,4 @@
-import { feature, mesh } from 'topojson-client';
+import { feature, mesh, neighbors } from 'topojson-client';
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import { packUrl } from './pack';
 import type { Boundary } from './types';
@@ -61,6 +61,8 @@ export async function loadWorld() {
   const [w, v, wa] = await Promise.all([getTopo('world.topo.json'), json('views.json'), json('water.json')]);
   views = v; water = wa; const o = w.objects.countries;
   land = feature(w, o) as unknown as FeatureCollection;
+  // map colours: neighbours never share one
+  const near = neighbors(o.geometries), c: number[] = []; near.forEach((ns, i) => { const used = new Set(ns.map(n => c[n])); let k = i % 6, n = 0; while (used.has(k) && n++ < 6) k = (k + 1) % 6; c[i] = k; land!.features[i].properties = { ...land!.features[i].properties, c: k }; });
   const disputed = (a: any, b: any) => [a, b].map(x => x.properties.id).sort().join() === 'MAR,SAH';
   const f = (kind: string, g: Geometry): Feature => ({ type: 'Feature', properties: { kind }, geometry: g });
   lines = { type: 'FeatureCollection', features: [f('border', mesh(w, o, (a: any, b: any) => a !== b && !disputed(a, b))), f('coast', mesh(w, o, (a: any, b: any) => a === b)), f('defacto', mesh(w, o, (a: any, b: any) => a !== b && disputed(a, b)))] };

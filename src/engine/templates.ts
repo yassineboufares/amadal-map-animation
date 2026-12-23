@@ -3,7 +3,6 @@ import { highlight, label, look, marker, route, scene, EARTH } from './defaults'
 import { applyMove, MOVES } from './moves';
 import type { Place, PlaceType } from './places';
 import type { Cam, Scene } from './types';
-import { ASPECT } from './types';
 
 export interface Template { id: string; name: string; note: string; ask: { label: string; def: string; types?: PlaceType[] }[]; make: (p: Place[], aspect: number) => Scene }
 const mv = (id: string) => MOVES.find(m => m.id === id)!;
@@ -34,4 +33,4 @@ export const TEMPLATES: Template[] = [
     s.layers = [label(p.lng, p.lat, p.name, 1.5, 6.5, { place: p.id, sub: p.type === 'peak' ? p.parent : '' })]; return s; } },
   { id: 'free', name: 'Free camera', note: 'Start with the globe and your own idea', ask: [], make: () => scene('Scene 1', EARTH, 8) },
 ];
-void ASPECT;
+

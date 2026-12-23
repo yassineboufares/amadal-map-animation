@@ -1,33 +1,14 @@
-import type { Cam, CameraTracks, Channel, Ease, Key, LngLat, Scene, Track } from './types';
-import { CHANNELS, clamp, uid } from './types';
+import type { Cam, CameraTracks, Channel, Key, LngLat, Scene } from './types';
+import { channels, clamp, uid } from './types';
+import { sampleNum, segCurve, setKey } from './anim';
+export { sampleNum, setKey } from './anim';
 
 export const RE = 6371008.8;
 export const DEG = Math.PI / 180;
 export const DEFAULT_FOV = 36.87;
 
-// ---------- easing
-export const EASES: { id: string; name: string; e: Ease }[] = [
-  { id: 'linear', name: 'Linear', e: { k: 'bezier', p: [0, 0, 1, 1] } },
-  { id: 'in', name: 'Ease in', e: { k: 'bezier', p: [.42, 0, 1, 1] } },
-  { id: 'out', name: 'Ease out', e: { k: 'bezier', p: [0, 0, .58, 1] } },
-  { id: 'inout', name: 'Ease in out', e: { k: 'bezier', p: [.42, 0, .58, 1] } },
-  { id: 'cinematic', name: 'Smooth cinematic', e: { k: 'bezier', p: [.6, 0, .12, 1] } },
-  { id: 'through', name: 'Pass through', e: { k: 'smooth' } },
-  { id: 'hold', name: 'Hold', e: { k: 'hold' } },
-];
-export const copyEase = (e: Ease): Ease => e.k === 'bezier' ? { k: 'bezier', p: [...e.p] } : { k: e.k };
-export const ease = (id: string): Ease => copyEase(EASES.find(x => x.id === id)!.e);
-export function easeId(e: Ease) {
-  if (e.k !== 'bezier') return e.k === 'smooth' ? 'through' : 'hold';
-  return EASES.find(x => x.e.k === 'bezier' && x.e.p.every((n, i) => Math.abs(n - e.p[i]) < .005))?.id ?? 'custom';
-}
-export function bezier([x1, y1, x2, y2]: number[], x: number) {
-  if (x <= 0) return 0; if (x >= 1) return 1;
-  const f = (a: number, b: number, s: number) => ((1 - 3 * b + 3 * a) * s + (3 * b - 6 * a)) * s * s + 3 * a * s;
-  let lo = 0, hi = 1, s = x;
-  for (let i = 0; i < 24; i++) { const v = f(x1, x2, s); if (Math.abs(v - x) < 1e-6) break; if (v < x) lo = s; else hi = s; s = (lo + hi) / 2; }
-  return f(y1, y2, s);
-}
+export { EASES, bezier, copyEase, ease, easeId } from './anim';
+import { bezier } from './anim';
 
 // ---------- positions
 export const vec = (lng: number, lat: number): [number, number, number] => { const c = Math.cos(lat * DEG); return [c * Math.cos(lng * DEG), c * Math.sin(lng * DEG), Math.sin(lat * DEG)]; };
@@ -49,25 +30,8 @@ export function heading(a: LngLat, b: LngLat) {
 
 // ---------- sampling
 function segment<V>(keys: Key<V>[], t: number) { let i = 0; while (i < keys.length - 2 && t >= keys[i + 1].t) i++; return i; }
-/** Curve through the keys that never stops at them (Hermite, no overshoot). */
-function smooth(ts: number[], vs: number[], i: number, u: number) {
-  const slope = (j: number) => {
-    if (j <= 0 || j >= ts.length - 1) return 0;
-    const a = (vs[j] - vs[j - 1]) / (ts[j] - ts[j - 1]), b = (vs[j + 1] - vs[j]) / (ts[j + 1] - ts[j]);
-    return a * b <= 0 ? 0 : 2 * a * b / (a + b);
-  };
-  const h = ts[i + 1] - ts[i], m0 = slope(i) * h, m1 = slope(i + 1) * h, u2 = u * u, u3 = u2 * u;
-  return (2 * u3 - 3 * u2 + 1) * vs[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * vs[i + 1] + (u3 - u2) * m1;
-}
-export function sampleNum(tr: Track, t: number): number {
-  const k = tr.keys; if (!k.length) return tr.base;
-  if (t <= k[0].t || k.length === 1) return k[0].v; if (t >= k[k.length - 1].t) return k[k.length - 1].v;
-  const i = segment(k, t), a = k[i], b = k[i + 1], u = (t - a.t) / (b.t - a.t);
-  if (a.e.k === 'hold') return a.v;
-  if (a.e.k === 'smooth') return smooth(k.map(x => x.t), k.map(x => x.v), i, u);
-  return a.v + (b.v - a.v) * bezier(a.e.p, u);
-}
 export function samplePos(cam: CameraTracks, t: number): LngLat {
+  if (cam.lng && cam.lat) return [sampleNum(cam.lng, t), sampleNum(cam.lat, t)];
   const k = cam.pos.keys; if (!k.length) return cam.pos.base;
   if (t <= k[0].t || k.length === 1) return k[0].v; if (t >= k[k.length - 1].t) return k[k.length - 1].v;
   const i = segment(k, t), a = k[i], b = k[i + 1], u = (t - a.t) / (b.t - a.t);
@@ -80,7 +44,7 @@ export function samplePos(cam: CameraTracks, t: number): LngLat {
     const her = (v: number[]) => { const h = b.t - a.t, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * tan(v, i) + (-2 * u3 + 3 * u2) * v[i + 1] + (u3 - u2) * h * tan(v, i + 1); };
     return [her(xs), her(k.map(x => x.v[1]))];
   }
-  let f = bezier(a.e.p, u);
+  const km = angle(a.v, b.v) * RE / 1000; let f = km < 1e-6 ? 0 : segCurve(a.e, b.t - a.t, km, u);
   if (cam.linkPan) {
     // equal screen speed while zooming: distance covered follows the scale, not the clock
     const z0 = sampleNum(cam.zoom, a.t), z1 = sampleNum(cam.zoom, b.t), z = sampleNum(cam.zoom, t);
@@ -91,13 +55,22 @@ export function samplePos(cam: CameraTracks, t: number): LngLat {
 }
 export function sampleCam(c: CameraTracks, t: number): Cam {
   const [lng, lat] = samplePos(c, t);
-  return { lng: wrap(lng), lat: clamp(lat, -84, 84), zoom: sampleNum(c.zoom, t), bearing: sampleNum(c.bearing, t), pitch: clamp(sampleNum(c.pitch, t), 0, 85), roll: sampleNum(c.roll, t), fov: c.fov };
+  return { lng: wrap(lng), lat: clamp(lat, -84, 84), zoom: sampleNum(c.zoom, t), bearing: sampleNum(c.bearing, t), pitch: clamp(sampleNum(c.pitch, t), 0, 85), roll: sampleNum(c.roll, t), fov: clamp(sampleNum(c.fov, t), 5, 120) };
+}
+/** Set by the drawing code, which knows where routes and points are. */
+export const attach: { at: (s: Scene, id: string, t: number) => LngLat | null; course: (s: Scene, id: string, t: number) => number | null } = { at: () => null, course: () => null };
+/** The camera of one scene, including the element it is locked to. */
+export function sampleScene(s: Scene, t: number): Cam {
+  const c = sampleCam(s.cam, t), k = s.cam.lock; if (!k) return c; const at = attach.at(s, k.id, t - k.delay); if (!at) return c;
+  // averaged over a moment either side, so corners in the road do not shake the picture
+  const n = k.smooth > .02 ? 8 : 0, sum = [0, 0, 0]; let sx = 0, sy = 0; for (let i = -n; i <= n; i++) { const q = t - k.delay + (n ? i / n * k.smooth : 0), w = 1 - Math.abs(i) / (n + 1), p = attach.at(s, k.id, q); if (!p) continue; const v = vec(p[0], p[1]); for (let j = 0; j < 3; j++) sum[j] += v[j] * w; if (k.turn > 0) { const h = attach.course(s, k.id, q); if (h !== null) { sx += Math.sin(h * DEG) * w; sy += Math.cos(h * DEG) * w; } } }
+  const lng = Math.atan2(sum[1], sum[0]) / DEG, lat = Math.atan2(sum[2], Math.hypot(sum[0], sum[1])) / DEG; return { ...c, lng, lat, bearing: sx || sy ? c.bearing + Math.atan2(sx, sy) / DEG * k.turn : c.bearing };
 }
 /** Camera including a camera-move transition from the scene before. */
 export function sceneCam(s: Scene, prev: Scene | undefined, t: number): Cam {
-  const b = sampleCam(s.cam, t);
+  const b = sampleScene(s, t);
   if (s.trans.kind !== 'move' || !prev || t >= s.trans.dur) return b;
-  const a = sampleCam(prev.cam, prev.dur), f = bezier([.45, 0, .2, 1], t / s.trans.dur);
+  const a = sampleScene(prev, prev.dur), f = bezier([.45, 0, .2, 1], t / s.trans.dur);
   const w = angle([a.lng, a.lat], [b.lng, b.lat]);
   const need = Math.log2(1.6 / Math.max(w, 1e-6)) + .4, lift = Math.max(0, Math.min(a.zoom, b.zoom) - need);   // rise until both ends fit
   const mix = (x: number, y: number) => x + (y - x) * f;
@@ -110,14 +83,8 @@ export function sceneCam(s: Scene, prev: Scene | undefined, t: number): Cam {
 
 // ---------- editing
 export const chanValue = (c: Cam, ch: Channel): number | LngLat => ch === 'pos' ? [c.lng, c.lat] : c[ch];
-export function setKey(tr: Track<any>, t: number, v: any, e: Ease = ease('inout')) {
-  const i = tr.keys.findIndex(k => Math.abs(k.t - t) < 1 / 60);
-  if (i >= 0) { tr.keys[i].v = v; return tr.keys[i].id; }
-  const before = [...tr.keys].reverse().find(k => k.t < t), id = uid();
-  tr.keys.push({ id, t, v, e: before ? copyEase(before.e) : e }); tr.keys.sort((a, b) => a.t - b.t); return id;
-}
-export const hasKeys = (c: CameraTracks) => CHANNELS.some(ch => c[ch].keys.length);
-export function keyTimes(c: CameraTracks) { return [...new Set(CHANNELS.flatMap(ch => c[ch].keys.map(k => Math.round(k.t * 1000) / 1000)))].sort((a, b) => a - b); }
+export const hasKeys = (c: CameraTracks) => channels(c).some(ch => c[ch]!.keys.length);
+export function keyTimes(c: CameraTracks) { return [...new Set(channels(c).flatMap(ch => c[ch]!.keys.map(k => Math.round(k.t * 1000) / 1000)))].sort((a, b) => a - b); }
 
 // ---------- scale: everything is measured on a 1080-high frame
 export const radiusPx = (zoom: number) => 512 * 2 ** zoom / (2 * Math.PI);

@@ -13,16 +13,19 @@
     "@fontsource-variable/noto-kufi-arabic": "^5.3.1",
     "@fontsource/libre-caslon-text": "^5.3.1",
     "@fontsource/noto-sans-tifinagh": "^5.3.1",
+    "@mapbox/vector-tile": "^3.0.0",
     "immer": "^11.2.26",
     "lucide-react": "^1.96.0",
     "maplibre-gl": "^6.23.1",
     "mediabunny": "^1.66.8",
+    "pbf": "^5.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "topojson-client": "^3.1.0",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@types/mapbox__vector-tile": "^1.3.4",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/topojson-client": "^3.1.5",
@@ -30,7 +33,8 @@
     "mapshaper": "^0.8.26",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   },
   "private": true,
   "type": "module"

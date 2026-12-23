@@ -40,7 +40,7 @@ void main(){
     o=vec4(hc*hz+vec3(.008,.016,.034)*dark*(1.-hz),hz+dark*(1.-hz));
   }
 }`;
-export interface AirState { cam: Cam; ground: number; w: number; h: number; amount: number; stars: boolean; sun: boolean; day: boolean }
+export interface AirState { cam: Cam; ground: number; w: number; h: number; amount: number; stars: boolean; sun: boolean; day: boolean; off?: boolean }
 export class Air implements CustomLayerInterface {
   id = 'air'; type = 'custom' as const; renderingMode = '2d' as const;
   state: AirState | null = null;
@@ -52,7 +52,7 @@ export class Air implements CustomLayerInterface {
     this.buf = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   }
   render(g: WebGLRenderingContext | WebGL2RenderingContext) {
-    const s = this.state; if (!s) return; const gl = g as WebGL2RenderingContext, u = this.u, c = s.cam;
+    const s = this.state; if (!s || s.off) return; const gl = g as WebGL2RenderingContext, u = this.u, c = s.cam;
     const R = radiusPx(c.zoom), R0 = R * (1 + s.ground / RE), d = camDist(c.fov), st = Math.sin(c.pitch * DEG), ct = Math.cos(c.pitch * DEG), sr = Math.sin(c.roll * DEG), cr = Math.cos(c.roll * DEG);
     // globe centre in camera space (x right, y up, looking down -z), before roll
     const y = -R0 * st, z = -R0 * ct - d, D = Math.hypot(y, z), T = Math.sqrt(Math.max(1, D * D - R * R));
