@@ -1,0 +1,222 @@
+/* Animations on elements. Each one is a few numbers, worked out for any moment, so they can be stacked, moved, cut and exported without baking anything. */
+import type { Ease, Fx, FxSide, HighlightLayer, Layer, RouteLayer, Transport } from './types';
+import { clamp, lifeDur, lifeStart, uid } from './types';
+import { bezier, copyEase, ease, segCurve } from './anim';
+import { arrival, travelMode } from './routes';
+
+export type Cat = 'camera' | 'route' | 'highlight' | 'text' | 'marker' | 'transition';
+export type Ctl = { id: string; name: string; min: number; max: number; step: number; def: number; unit?: string };
+/** `part` says what an animation works on, so that two that would fight over the same thing replace each other. */
+export interface FxKind { id: string; name: string; for: Layer['type'][]; side: FxSide; dur: number; every?: number; ease?: string; part: string; dir?: 'angle' | 'turn'; colors?: 1 | 2; ctl?: Ctl[]; sides?: FxSide[] }
+const C = (id: string, name: string, min: number, max: number, step: number, def: number, unit = ''): Ctl => ({ id, name, min, max, step, def, unit });
+const T: Layer['type'][] = ['label', 'marker'], M: Layer['type'][] = ['marker'], A: Layer['type'][] = ['label', 'marker', 'image', 'shape'], H: Layer['type'][] = ['highlight'], R: Layer['type'][] = ['route'];
+const both: FxSide[] = ['in', 'out'];
+export const FX: FxKind[] = [
+  // text, points, pictures and shapes
+  { id: 'fade', name: 'Fade', for: [...A, 'highlight', 'route'], side: 'in', dur: .8, ease: 'inout', part: 'alpha', sides: both },
+  { id: 'slide', name: 'Slide', for: A, side: 'in', dur: .8, ease: 'cinematic', part: 'move', dir: 'angle', sides: both, ctl: [C('far', 'Distance', 10, 600, 5, 90, 'px')] },
+  { id: 'type', name: 'Typewriter', for: T, side: 'in', dur: 1.4, ease: 'linear', part: 'letters', sides: both, ctl: [C('caret', 'Cursor', 0, 1, 1, 1)] },
+  { id: 'chars', name: 'Letter by letter', for: T, side: 'in', dur: 1.2, ease: 'out', part: 'letters', sides: both, ctl: [C('far', 'Rise', 0, 120, 2, 34, 'px'), C('soft', 'Overlap', .05, 1, .05, .4)] },
+  { id: 'words', name: 'Word by word', for: T, side: 'in', dur: 1.2, ease: 'out', part: 'letters', sides: both, ctl: [C('far', 'Rise', 0, 160, 2, 46, 'px'), C('soft', 'Overlap', .05, 1, .05, .5)] },
+  { id: 'track', name: 'Letter spacing', for: T, side: 'in', dur: 1.8, ease: 'cinematic', part: 'spacing', sides: both, ctl: [C('from', 'Starts at', -.05, 1.5, .05, .6)] },
+  { id: 'grow', name: 'Scale', for: A, side: 'in', dur: .7, ease: 'cinematic', part: 'scale', sides: both, ctl: [C('from', 'Starts at', 0, 4, .05, .4)] },
+  { id: 'mask', name: 'Mask', for: A, side: 'in', dur: .9, ease: 'cinematic', part: 'mask', dir: 'angle', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, 0)] },
+  { id: 'blurin', name: 'Blur', for: A, side: 'in', dur: .9, ease: 'out', part: 'blur', sides: both, ctl: [C('size', 'Blur', 2, 60, 1, 22, 'px')] },
+  { id: 'spring', name: 'Spring', for: A, side: 'in', dur: 1.1, ease: 'linear', part: 'scale', sides: both, ctl: [C('turn', 'Turn', -90, 90, 1, 0, '°')] },
+  { id: 'third', name: 'Lower third', for: ['label'], side: 'in', dur: 1.2, ease: 'cinematic', part: 'frame', colors: 1, sides: both },
+  { id: 'callout', name: 'Line to the place', for: T, side: 'in', dur: 1.1, ease: 'cinematic', part: 'frame', colors: 1, sides: both, ctl: [C('x', 'Across', -700, 700, 5, 150, 'px'), C('y', 'Up', -500, 500, 5, 130, 'px')] },
+  { id: 'drop', name: 'Drop', for: A, side: 'in', dur: .9, ease: 'linear', part: 'move', sides: both, ctl: [C('far', 'Height', 40, 900, 10, 420, 'px')] },
+  { id: 'bounce', name: 'Bounce', for: A, side: 'loop', dur: 0, every: 1.1, part: 'loop-move', ctl: [C('far', 'Height', 5, 200, 1, 46, 'px')] },
+  { id: 'radar', name: 'Radar', for: M, side: 'loop', dur: 0, every: 2.4, part: 'radar', colors: 1, ctl: [C('size', 'Size', .5, 8, .1, 2.6)] },
+  { id: 'breathe', name: 'Breathing', for: A, side: 'loop', dur: 0, every: 2.6, part: 'loop-scale' },
+  { id: 'rings', name: 'Expanding rings', for: M, side: 'loop', dur: 0, every: 2.2, part: 'rings', colors: 1, ctl: [C('size', 'Size', .5, 8, .1, 2.2), C('n', 'Rings', 1, 6, 1, 3)] },
+  { id: 'halo', name: 'Glow pulse', for: A, side: 'loop', dur: 0, every: 1.8, part: 'halo', colors: 1, ctl: [C('size', 'Size', .3, 5, .1, 1.4)] },
+  { id: 'float', name: 'Floating', for: A, side: 'loop', dur: 0, every: 3.2, part: 'loop-move', ctl: [C('far', 'Height', 2, 120, 1, 18, 'px')] },
+  { id: 'ripple', name: 'Ripple', for: M, side: 'in', dur: 1.8, ease: 'out', part: 'ripple', colors: 1, ctl: [C('size', 'Size', .5, 8, .1, 3)] },
+  { id: 'lock', name: 'Target lock', for: M, side: 'in', dur: 1.2, ease: 'cinematic', part: 'lock', colors: 1, sides: both, ctl: [C('size', 'Size', .5, 6, .1, 1.5)] },
+  // areas
+  { id: 'draw', name: 'Border', for: H, side: 'in', dur: 2, ease: 'cinematic', part: 'border', sides: both },
+  { id: 'fillup', name: 'Fill rises', for: H, side: 'in', dur: 2, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('wave', 'Wave', 0, 1, .05, .4), C('soft', 'Soft edge', 0, 1, .05, .15)] },
+  { id: 'center', name: 'From the centre', for: H, side: 'in', dur: 1.6, ease: 'cinematic', part: 'fill', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .25), C('x', 'Centre across', -1, 1, .05, 0), C('y', 'Centre up', -1, 1, .05, 0)] },
+  { id: 'wipe', name: 'Wipe', for: H, side: 'in', dur: 1.4, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .1)] },
+  { id: 'beat', name: 'Pulse', for: H, side: 'loop', dur: 0, every: 1.8, part: 'beat' },
+  { id: 'neon', name: 'Glowing outline', for: H, side: 'in', dur: 1.2, ease: 'linear', part: 'glow', colors: 1, sides: both, ctl: [C('width', 'Glow width', 4, 60, 1, 24, 'px')] },
+  { id: 'sweep', name: 'Radar sweep', for: H, side: 'in', dur: 2.2, ease: 'linear', part: 'fill', dir: 'turn', sides: both, ctl: [C('trail', 'Bright edge', 0, 1, .05, .5)] },
+  { id: 'raise', name: '3D block', for: H, side: 'in', dur: 1.6, ease: 'cinematic', part: 'height', sides: both, ctl: [C('km', 'Height', 5, 600, 5, 120, 'km')] },
+  { id: 'gradient', name: 'Gradient', for: H, side: 'loop', dur: 0, every: 5, part: 'paint', colors: 2, dir: 'angle', ctl: [C('move', 'Movement', 0, 1, .05, 1)] },
+  { id: 'shine', name: 'Light sweep', for: H, side: 'loop', dur: 0, every: 3, part: 'shine', colors: 1, dir: 'angle', ctl: [C('width', 'Width', .05, .8, .01, .22), C('rest', 'Pause', 0, .9, .05, .4)] },
+  { id: 'blinds', name: 'Mask', for: H, side: 'in', dur: 1.5, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('n', 'Strips', 2, 24, 1, 9)] },
+  { id: 'pop', name: 'Spring up', for: H, side: 'in', dur: 1.3, ease: 'linear', part: 'size', sides: both },
+  { id: 'parts', name: 'Region by region', for: H, side: 'in', dur: 3.5, ease: 'linear', part: 'fill', sides: both, dir: 'angle', ctl: [C('soft', 'Overlap', .05, 1, .05, .35)] },
+  { id: 'focus', name: 'Focus', for: H, side: 'in', dur: 1.4, ease: 'inout', part: 'rest', sides: both, ctl: [C('dim', 'Darken the rest', 0, .95, .01, .62), C('edge', 'Light at the border', 0, 1, .05, .5)] },
+  // routes: vehicle, drawing, trail, departure and arrival are separate parts
+  { id: 'takeoff', name: 'Takeoff', for: R, side: 'in', dur: 1.4, ease: 'inout', part: 'depart', ctl: [C('share', 'Length', .05, .45, .01, .2)] },
+  { id: 'landing', name: 'Landing', for: R, side: 'out', dur: 1.4, ease: 'inout', part: 'arrive', ctl: [C('share', 'Length', .05, .45, .01, .2)] },
+  { id: 'ramp', name: 'Speed ramp', for: R, side: 'loop', dur: 0, part: 'speed', ctl: [C('mid', 'Fastest at', .15, .85, .01, .5)] },
+  { id: 'glowtrail', name: 'Glowing trail', for: R, side: 'loop', dur: 0, every: 1.6, part: 'glow', colors: 1 },
+  { id: 'fadetrail', name: 'Fading trail', for: R, side: 'loop', dur: 0, part: 'trail', ctl: [C('len', 'Length', .02, 1, .01, .35)] },
+  { id: 'march', name: 'Moving dashes', for: R, side: 'loop', dur: 0, every: 1, part: 'dash', ctl: [C('dash', 'Dash', 1, 12, .5, 3.5), C('gap', 'Gap', 1, 12, .5, 3)] },
+  { id: 'double', name: 'Double line', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('gap', 'Distance', 1, 8, .1, 2.6)] },
+  { id: 'lights', name: 'Travelling pulse', for: R, side: 'loop', dur: 0, every: 1.6, part: 'lights', colors: 1, ctl: [C('n', 'Pulses', 1, 8, 1, 3), C('size', 'Length', .02, .4, .01, .1)] },
+  { id: 'sway', name: 'Sway', for: R, side: 'loop', dur: 0, every: 1.7, part: 'sway' },
+  { id: 'bank', name: 'Banking', for: R, side: 'loop', dur: 0, part: 'bank' },
+  { id: 'springoff', name: 'Spring departure', for: R, side: 'in', dur: 1.5, ease: 'linear', part: 'depart' },
+  { id: 'comet', name: 'Comet', for: R, side: 'loop', dur: 0, part: 'trail', colors: 1, ctl: [C('len', 'Length', .02, .6, .01, .18), C('dust', 'Sparks', 0, 1, .05, .6)] },
+  { id: 'tip', name: 'Drawing point', for: R, side: 'loop', dur: 0, part: 'tip', colors: 1 },
+  { id: 'radarA', name: 'Radar at departure', for: R, side: 'in', dur: 2.2, ease: 'out', part: 'depart-ring', colors: 1, ctl: [C('size', 'Size', 40, 500, 5, 150, 'px')] },
+  { id: 'radarB', name: 'Radar at arrival', for: R, side: 'out', dur: 2.2, ease: 'out', part: 'arrive-ring', colors: 1, ctl: [C('size', 'Size', 40, 500, 5, 170, 'px')] },
+  { id: 'shadowline', name: 'Shadow on the ground', for: R, side: 'loop', dur: 0, part: 'ground' },
+];
+const byId = new Map(FX.map(f => [f.id, f]));
+export const fxKind = (k: string) => byId.get(k)!;
+export const fxFor = (t: Layer['type']) => FX.filter(f => f.for.includes(t));
+export const fxV = (f: Fx, id: string) => f.v?.[id] ?? fxKind(f.k).ctl?.find(c => c.id === id)?.def ?? 0;
+export function makeFx(k: string, x: Partial<Fx> = {}): Fx { const q = byId.get(k)!; return { id: uid(), k, name: q.name, side: q.side, at: 0, dur: q.dur, power: 1, ...(q.every ? { every: q.every } : {}), ...(q.ease ? { ease: ease(q.ease) } : {}), ...x }; }
+
+// ---------- time
+const curve = (e: Ease | undefined, u: number) => { if (!e) return u; u = clamp(u, 0, 1); return e.k === 'bezier' ? bezier(e.p, u) : e.k === 'hold' ? (u >= 1 ? 1 : 0) : e.k === 'free' ? segCurve(e, 1, 1, u) : u; };
+/** How far an animation is: 0 hidden or not begun, 1 finished. On the way out it runs back from 1 to 0. `raw` leaves its curve out. */
+export function phaseOf(f: Fx, l: Layer, t: number, raw = false): number {
+  const local = t - lifeStart(l), u = f.side === 'out' ? (lifeDur(l) - f.at - local) / Math.max(.01, f.dur) : (local - f.at) / Math.max(.01, f.dur); return raw ? clamp(u, 0, 1) : curve(f.ease, u);
+}
+/** Rounds done by a repeating animation, or null while it rests. */
+export function roundOf(f: Fx, l: Layer, t: number): number | null { const x = t - lifeStart(l) - f.at; if (x < 0 || f.dur > 0 && x > f.dur) return null; const n = x / Math.max(.05, f.every ?? 1); return f.rev ? -n : n; }
+/** Stretch of scene time an animation covers, for the timeline. */
+export function fxSpan(f: Fx, l: Layer): [number, number] { const a = lifeStart(l), d = lifeDur(l); if (f.k === 'radarB') { const z = arrival(l as RouteLayer) + f.at; return [z, z + f.dur]; } if (f.side === 'out') return [a + d - f.at - f.dur, a + d - f.at]; return [a + f.at, a + (f.dur > 0 ? Math.min(d, f.at + f.dur) : d)]; }
+export const active = (l: Layer) => l.fx?.filter(f => !f.off && fxKind(f.k)) ?? [];
+export const springy = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2 ** (-9 * x) * Math.sin((x * 9 - .75) * Math.PI * 2 / 3) * 1;
+export const falling = (x: number) => { const n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + .75; if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + .9375; return n * (x -= 2.625 / d) * x + .984375; };
+
+/** What the animations of a text, point, picture or shape add up to at one moment. */
+export interface Pose { a: number; dx: number; dy: number; s: number; sx: number; rot: number; blur: number; space: number; masks: { dir: number; f: number; soft: number }[]; letters: { f: number; how: 'type' | 'chars' | 'words'; far: number; soft: number; caret: boolean } | null; ground: number; extra: { f: Fx; u: number; n: number | null }[] }
+export function pose(l: Layer, t: number): Pose | null {
+  const fx = active(l); if (!fx.length) return null; const p: Pose = { a: 1, dx: 0, dy: 0, s: 1, sx: 1, rot: 0, blur: 0, space: 0, masks: [], letters: null, ground: 0, extra: [] };
+  for (const f of fx) {
+    const e = f.side === 'loop' ? 1 : phaseOf(f, l, t), x = f.side === 'loop' ? 1 : phaseOf(f, l, t, true), q = 1 - e, k = f.power, n = f.side === 'loop' ? roundOf(f, l, t) : null, d = ((f.dir ?? 90) + (f.rev ? 180 : 0)) * Math.PI / 180, v = (id: string) => fxV(f, id);
+    switch (f.k) {
+      case 'fade': p.a *= 1 - q * Math.min(1, k); break;
+      case 'slide': p.dx -= Math.cos(d) * v('far') * k * q; p.dy += Math.sin(d) * v('far') * k * q; p.a *= clamp(e * 1.6, 0, 1); break;
+      case 'type': case 'chars': case 'words': p.letters = { f: e, how: f.k, far: v('far') * k * (f.rev ? -1 : 1), soft: v('soft'), caret: f.k === 'type' && v('caret') > 0 && x < 1 }; break;
+      case 'track': p.space += (v('from')) * k * q; p.a *= clamp(e * 1.5, 0, 1); break;
+      case 'grow': p.s *= Math.max(0, 1 + (v('from') - 1) * k * q); p.a *= clamp(e * 2, 0, 1); break;
+      case 'mask': p.masks.push({ dir: d, f: e, soft: v('soft') }); break;
+      case 'blurin': p.blur += v('size') * k * q; p.a *= clamp(e * 1.4, 0, 1); break;
+      case 'spring': { const z = springy(x); p.s *= Math.max(0, 1 + (z - 1) * Math.min(1.6, k)); p.rot += v('turn') * (1 - z); p.a *= clamp(x * 6, 0, 1); break; }
+      case 'drop': { const h = 1 - falling(clamp(x / .82, 0, 1)); p.dy -= v('far') * k * h; p.ground = Math.max(p.ground, h); const sq = x > .3 && x < .55 ? Math.sin((x - .3) / .25 * Math.PI) * .14 : 0; p.s *= 1 - sq * .6; p.sx *= 1 + sq * 1.4; p.a *= clamp(x * 7, 0, 1); break; }
+      case 'bounce': if (n !== null) { const z = ((n % 1) + 1) % 1, h = 4 * z * (1 - z), w = z < .08 || z > .92 ? 1 - Math.min(z, 1 - z) / .08 : 0; p.dy -= v('far') * k * h; p.ground = Math.max(p.ground, h * .5); p.sx *= 1 + w * .16 * k; p.s *= 1 - w * .08 * k; } break;
+      case 'breathe': if (n !== null) p.s *= 1 + .14 * k * (.5 - .5 * Math.cos(n * Math.PI * 2)); break;
+      case 'float': if (n !== null) { const h = .5 - .5 * Math.cos(n * Math.PI * 2); p.dy -= v('far') * k * (.4 + h * .6); p.ground = Math.max(p.ground, .25 + h * .3); } break;
+      case 'third': case 'callout': p.extra.push({ f, u: e, n }); break;
+      default: p.extra.push({ f, u: f.side === 'loop' ? 1 : e, n: f.side === 'loop' ? n : x });
+    }
+  }
+  return p;
+}
+/** What the animations of an area add up to. `paint` lists reveals and fills that are drawn as a picture lying on the ground. */
+export interface Area { fill: number; line: number; draw: number; glow: number; glowW: number; glowC?: string; dim: number | null; up: number; wide: number; edge: number; paint: { f: Fx; u: number; n: number | null }[]; scale: number }
+export function area(l: HighlightLayer, t: number): Area | null {
+  const fx = active(l); if (!fx.length) return null; const p: Area = { fill: 1, line: 1, draw: 1, glow: 0, glowW: 0, dim: null, up: 0, wide: 1, edge: 0, paint: [], scale: 1 };
+  for (const f of fx) {
+    const e = f.side === 'loop' ? 1 : phaseOf(f, l, t), x = f.side === 'loop' ? 1 : phaseOf(f, l, t, true), k = f.power, n = f.side === 'loop' ? roundOf(f, l, t) : null, v = (id: string) => fxV(f, id);
+    switch (f.k) {
+      case 'fade': { const a = 1 - (1 - e) * Math.min(1, k); p.fill *= a; p.line *= a; break; }
+      case 'draw': p.draw = Math.min(p.draw, f.rev ? e : e); break;
+      case 'beat': if (n !== null) { const z = .5 - .5 * Math.cos(n * Math.PI * 2); p.fill *= 1 + (z - .35) * .9 * k; p.wide *= 1 + z * .6 * k; p.glow += z * .5 * k; } break;
+      case 'neon': { const fl = x < 1 && x > 0 ? (x < .12 || (x > .2 && x < .3) || x > .42 ? 1 : .15) : 1; p.glow += e * fl * k * (.82 + .18 * Math.sin((t - lifeStart(l)) * 5)); p.glowW = v('width') * k; p.glowC = f.color; p.wide *= 1 + .3 * k * e; break; }
+      case 'raise': p.up += v('km') * k * e; break;
+      case 'focus': p.dim = Math.max(p.dim ?? 0, v('dim') * Math.min(1.5, k) * e); p.edge += v('edge') * k * e; break;
+      case 'pop': p.scale *= Math.max(0, 1 + (springy(x) - 1) * Math.min(1.5, k)); p.paint.push({ f, u: x, n }); break;
+      default: p.paint.push({ f, u: e, n });
+    }
+  }
+  return p;
+}
+/** A speed ramp and a spring at the start change how far along the way the traveller is. */
+export function warp(l: RouteLayer, f: number, t: number): number {
+  for (const x of active(l)) {
+    if (x.k === 'ramp') { const m = fxV(x, 'mid'), k = 1 + 2.2 * x.power, n = l.legs?.length || 1, i = Math.min(n - 1, Math.floor(f * n + 1e-9)), u = clamp(f * n - i, 0, 1), g = u < m ? m * (u / m) ** k : 1 - (1 - m) * ((1 - u) / (1 - m)) ** k; f = (i + g) / n; }
+    if (x.k === 'springoff') { const u = phaseOf(x, l, t, true); if (u < 1) f = clamp(f + (1 - u) ** 2 * Math.sin(u * Math.PI * 5) * .035 * x.power * Math.min(1, u * 6), 0, 1); }
+  }
+  return f;
+}
+export const hasFx = (l: Layer, k: string) => active(l).find(f => f.k === k);
+
+// ---------- presets
+export interface Preset { id: string; cat: Cat; name: string; note: string; fx: (l?: Layer) => Fx[]; /** Plain values it sets on the element. */ set?: (l: any) => void; /** Travels it suits. Without it, all. */ by?: ('air' | 'road' | 'rail' | 'sea')[]; /** Goes on every element of this kind, one after another. */ all?: boolean }
+const P = (cat: Cat, id: string, name: string, note: string, fx: Preset['fx'], set?: Preset['set'], by?: Preset['by']): Preset => ({ id, cat, name, note, fx, set, by });
+const F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((g: any) => { if (g.src === 'flight' || h === 'none') g.head = h; }); }, lines = (l: any, x: any) => { Object.assign(l, x); l.legs?.forEach((g: any) => { for (const k of ['width', 'color', 'dash', 'height']) if (k in x) delete g[k]; }); };
+const plane = (l: any) => { if (l.head === 'none' || l.head === 'dot' || l.head === 'paper') heads(l, 'plane'); };
+export const PRESETS: Preset[] = [
+  P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
+  P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
+  P('route', 'r-takeoff', 'Takeoff and landing', 'Climbs, cruises level and comes down again', () => [F('takeoff'), F('landing'), F('shadowline', { power: .8 })], l => { lines(l, { height: .5, trail: 0 }); plane(l); }, ['air']),
+  P('route', 'r-ramp', 'Cinematic speed ramp', 'Slow, then very fast, then slow', () => [F('ramp', { power: 1.2 })]),
+  P('route', 'r-glow', 'Glowing trail', 'The line shines and breathes with light', () => [F('glowtrail')], l => lines(l, { glow: 1.6, dash: 'solid', trail: 0 })),
+  P('route', 'r-fade', 'Fading trail', 'The line melts away behind the traveller', () => [F('fadetrail')], l => { l.ghost = false; }),
+  P('route', 'r-dash', 'Animated dashes', 'Dashes keep flowing in the direction of travel', () => [F('march')], l => lines(l, { glow: .3 })),
+  P('route', 'r-double', 'Double line', 'Two thin rails side by side', () => [F('double')], l => lines(l, { width: 4, glow: .3, dash: 'solid' })),
+  P('route', 'r-pulse', 'Travelling pulse', 'Points of light run along the finished line', () => [F('lights')], l => lines(l, { glow: .5, dash: 'solid' })),
+  P('route', 'r-paper', 'Paper plane', 'A folded plane sways over a dotted line', () => [F('sway'), F('bank', { power: 1.4 })], l => { lines(l, { dash: 'dotted', width: 5, glow: 0, height: .5 }); heads(l, 'paper'); l.ghost = false; }, ['air']),
+  P('route', 'r-elastic', 'Elastic departure', 'Pulls back, then springs away', () => [F('springoff')]),
+  P('route', 'r-comet', 'Comet trail', 'A bright head with a tapering tail and sparks', () => [F('comet')], l => { lines(l, { glow: 0 }); heads(l, 'dot'); l.ghost = false; }),
+  P('route', 'r-draw', 'Progressive draw', 'Only the line, led by a point of light', () => [F('tip')], l => { lines(l, { dash: 'solid', trail: 0 }); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); l.ghost = false; }),
+  P('route', 'r-radar', 'Radar departure and arrival', 'A radar ring opens at both ends', () => [F('radarA'), F('radarB')]),
+  P('route', 'r-doc', 'Minimal documentary', 'A hairline and a small dot, nothing else', () => [F('fade', { dur: .6 })], l => { lines(l, { width: 2, glow: 0, dash: 'solid', height: .18, color: '#FFFFFF', trail: 0 }); heads(l, 'dot'); l.headScale = .45; l.ghost = false; if (l.style) l.style.look = 'plain'; }),
+
+  P('highlight', 'h-fade', 'Fade in', 'Border and fill appear together', () => [F('fade', { dur: 1.2 })]),
+  P('highlight', 'h-draw', 'Border draw', 'The border is drawn around the area', () => [F('draw')]),
+  P('highlight', 'h-fill', 'Progressive fill', 'Colour rises like water', () => [F('fillup')]),
+  P('highlight', 'h-center', 'Centre expansion', 'Grows out from the middle', () => [F('center')]),
+  P('highlight', 'h-wipe', 'Directional wipe', 'A straight edge uncovers it', () => [F('wipe', { dir: 0 })]),
+  P('highlight', 'h-pulse', 'Pulse', 'Fill and border beat gently', () => [F('fade', { dur: .6 }), F('beat')]),
+  P('highlight', 'h-neon', 'Glowing outline', 'The border switches on like neon', () => [F('neon')], l => { l.line = Math.max(3, l.line); }),
+  P('highlight', 'h-radar', 'Radar reveal', 'A turning beam uncovers it', () => [F('sweep')]),
+  P('highlight', 'h-block', '3D extrusion', 'The area rises out of the map', () => [F('raise')], l => { l.fill = Math.max(.45, l.fill); }),
+  P('highlight', 'h-gradient', 'Gradient sweep', 'Two colours drift across it', () => [F('fade', { dur: .8 }), F('gradient', { dir: 30 })], l => { l.fill = Math.max(.55, l.fill); }),
+  P('highlight', 'h-shine', 'Light sweep', 'A band of light passes over', () => [F('fade', { dur: .8 }), F('shine', { dir: 20 })]),
+  P('highlight', 'h-mask', 'Mask reveal', 'Opens in strips like a blind', () => [F('blinds', { dir: 25 })]),
+  P('highlight', 'h-pop', 'Elastic pop up', 'Jumps up and settles', () => [F('pop')]),
+  P('highlight', 'h-parts', 'Region by region', 'Its regions light up one after another', () => [F('parts')]),
+  P('highlight', 'h-focus', 'Documentary focus', 'The rest of the map steps back into the dark', () => [F('fade', { dur: 1 }), F('focus')], l => { l.dim = 0; l.line = Math.min(l.line, 2); l.glow = Math.min(l.glow, .3); l.fill = Math.min(l.fill, .1); }),
+
+  P('text', 't-fade', 'Fade', 'Comes up softly', () => [F('fade')]),
+  P('text', 't-up', 'Slide up', 'Rises into place', () => [F('slide', { dir: 90 })]),
+  P('text', 't-down', 'Slide down', 'Settles from above', () => [F('slide', { dir: 270 })]),
+  P('text', 't-left', 'Slide left', 'Comes in from the right', () => [F('slide', { dir: 180, v: { far: 160 } })]),
+  P('text', 't-right', 'Slide right', 'Comes in from the left', () => [F('slide', { dir: 0, v: { far: 160 } })]),
+  P('text', 't-type', 'Typewriter', 'Typed with a cursor', () => [F('type')]),
+  P('text', 't-chars', 'Character reveal', 'Letters rise one by one', () => [F('chars')]),
+  P('text', 't-words', 'Word reveal', 'Words rise one by one', () => [F('words')]),
+  P('text', 't-track', 'Tracking expansion', 'Letters draw together as they appear', () => [F('track')]),
+  P('text', 't-scale', 'Scale reveal', 'Lands from large to its size', () => [F('grow', { dur: .9, v: { from: 1.8 } })]),
+  P('text', 't-mask', 'Mask reveal', 'Uncovered by a moving edge', () => [F('mask', { dir: 0 })]),
+  P('text', 't-blur', 'Blur reveal', 'Comes into focus', () => [F('blurin')]),
+  P('text', 't-pop', 'Elastic pop', 'Springs open', () => [F('spring')]),
+  P('text', 't-third', 'Documentary lower third', 'A bar grows, name and second line slide out of it', () => [F('third')], l => { l.style.look = 'plain'; l.style.tracking = Math.min(l.style.tracking, .02); }),
+  P('text', 't-callout', 'Geographic callout', 'A line runs from the place to the text', () => [F('callout')], l => { l.style.look = 'plain'; }),
+
+  P('marker', 'm-drop', 'Drop pin', 'Falls from the sky and settles', () => [F('drop')], l => { l.shape = 'pin'; }),
+  P('marker', 'm-bounce', 'Bounce', 'Keeps hopping on its place', () => [F('grow', { dur: .4 }), F('bounce')], l => { l.shape = 'pin'; }),
+  P('marker', 'm-pop', 'Scale pop', 'Grows quickly from nothing', () => [F('grow', { dur: .5, v: { from: 0 } })], l => { l.shape = 'dot'; }),
+  P('marker', 'm-radar', 'Radar pulse', 'A beam turns around it', () => [F('fade', { dur: .5 }), F('radar')], l => { l.shape = 'dot'; }),
+  P('marker', 'm-breathe', 'Breathing marker', 'Swells and rests', () => [F('fade', { dur: .6 }), F('breathe', { power: 1.6 })], l => { l.shape = 'dot'; }),
+  P('marker', 'm-rings', 'Expanding rings', 'Rings leave it again and again', () => [F('fade', { dur: .5 }), F('rings')], l => { l.shape = 'dot'; }),
+  P('marker', 'm-glow', 'Glow pulse', 'A soft light grows and fades', () => [F('fade', { dur: .5 }), F('halo')], l => { l.shape = 'dot'; }),
+  P('marker', 'm-elastic', 'Elastic arrival', 'Swings in and wobbles to rest', () => [F('spring', { dur: 1.4, v: { turn: -35 } })], l => { l.shape = 'pin'; }),
+  P('marker', 'm-callout', 'Line callout', 'A line leads from the place to its name', () => [F('callout')], l => { l.shape = 'dot'; l.style.look = 'plain'; }),
+  P('marker', 'm-float', 'Floating marker', 'Hovers above its own shadow', () => [F('fade', { dur: .6 }), F('float')], l => { l.shape = 'pin'; }),
+  P('marker', 'm-ripple', 'Ripple', 'Lands like a drop in water', () => [F('grow', { dur: .4, v: { from: 0 } }), F('ripple')], l => { l.shape = 'dot'; }),
+  P('marker', 'm-side', 'Directional reveal', 'Uncovered from one side', () => [F('mask', { dir: 0, v: { soft: .4 } }), F('slide', { dir: 0, dur: .9, v: { far: 40 } })]),
+  P('marker', 'm-fade', 'Minimal fade', 'A small dot fades in', () => [F('fade', { dur: 1 })], l => { l.shape = 'dot'; l.size = Math.min(l.size, 40); }),
+  { ...P('marker', 'm-sequence', 'Sequential pins', 'All points of the scene drop one after another', () => [F('drop')], l => { l.shape = 'pin'; }), all: true },
+  P('marker', 'm-lock', 'Target lock', 'Corners close in on the place', () => [F('fade', { dur: .3 }), F('lock')], l => { l.shape = 'dot'; }),
+];
+export const presetsFor = (t: Layer['type']) => PRESETS.filter(p => p.cat === (t === 'route' ? 'route' : t === 'highlight' ? 'highlight' : t === 'marker' ? 'marker' : t === 'label' ? 'text' : '') || (p.cat === 'text' && (t === 'image' || t === 'shape') && p.fx().every(f => fxKind(f.k).for.includes(t))));
+export const suits = (p: Preset, l: Layer) => { if (!presetsFor(l.type).includes(p)) return false; if (l.type !== 'route' || !p.by) return true; const m = l.legs?.length ? l.legs.map(g => travelMode(g.by)) : [l.mode === 'arc' ? 'air' as const : 'road' as const]; return m.some(x => p.by!.includes(x)); };
+/** Adds animations to an element. One that works on the same part takes the place of the old one, the others stay. */
+export function addFx(l: Layer, fx: Fx[], at?: number, dur?: number) {
+  const have = l.fx ??= []; for (const f of fx) { const n: Fx = { ...f, id: uid(), ...(f.ease ? { ease: copyEase(f.ease) } : {}), ...(f.v ? { v: { ...f.v } } : {}) }; if (at !== undefined && n.side !== 'out') n.at = Math.max(0, at); if (dur) n.dur = dur; const part = fxKind(n.k).part, i = have.findIndex(h => fxKind(h.k)?.part === part && h.side === n.side); if (i >= 0) { delete l.anim?.[`fx:${have[i].id}:power`]; have[i] = n; } else have.push(n); }
+  const ins = have.some(f => f.side === 'in' && !['route'].includes(l.type)), outs = have.some(f => f.side === 'out' && l.type !== 'route'); if (ins) l.inAnim = 'none'; if (outs) l.outAnim = 'none';
+}
+export function applyPreset(l: Layer, p: Preset, o: { at?: number; dur?: number; replace?: boolean } = {}) { if (o.replace) { for (const f of l.fx ?? []) delete l.anim?.[`fx:${f.id}:power`]; l.fx = []; } p.set?.(l); addFx(l, p.fx(l), o.at, o.dur); }
+export const modeOf = (t: Transport) => travelMode(t);

@@ -43,12 +43,33 @@ export interface Look {
   stars: boolean; sun: boolean; vignette: number; buildings: boolean;
 }
 
+// ---------- movements and effects: small descriptions, worked out live, so they stay editable
+/** A camera movement on the timeline. It works on top of the camera and on top of other movements, and never needs a scene of its own. */
+export interface MotionClip {
+  id: string; name: string; kind: string; start: number; dur: number;
+  /** The part of the movement this piece plays: it starts `src` seconds into a movement of `len` seconds. */ src: number; len: number;
+  power: number; dir: 1 | -1; ease?: Ease; weight: number; /** Seconds to blend in, and to blend back out to the camera below. */ in: number; out: number;
+  target?: Aim; other?: Aim; route?: string; /** Values it arrives at. */ v: { zoom?: number; pitch?: number; turn?: number; rise?: number };
+  /** Camera properties it is allowed to move. */ use: Channel[];
+  /** Changes made by hand on top of it, in the time of the movement. */ adj?: Record<string, Track<any>>;
+  hidden?: boolean; locked?: boolean; solo?: boolean; group?: string; tint?: string; row?: string;
+}
+export interface Aim { name: string; lng: number; lat: number; bbox?: number[] }
+export type FxSide = 'in' | 'out' | 'loop';
+/** One animation on an element. Several can run at once, each with its own time and strength. */
+export interface Fx {
+  id: string; k: string; name: string; side: FxSide; /** Seconds from the start of the element, or before its end when it plays on the way out. */ at: number; dur: number;
+  power: number; dir?: number; rev?: boolean; ease?: Ease; off?: boolean; /** Seconds of one round of a repeating animation. */ every?: number; color?: string; color2?: string; /** Anything only this animation has. */ v?: Record<string, number>;
+}
+
 export type AnimIn = 'none' | 'fade' | 'draw' | 'scale' | 'rise';
 interface LayerBase {
   id: string; name: string; start: number; dur: number;
   inAnim: AnimIn; inDur: number; outAnim: 'none' | 'fade' | 'scale'; outDur: number;
   color: string; hidden?: boolean; place?: string;
-  locked?: boolean; solo?: boolean; group?: string;
+  locked?: boolean; solo?: boolean; group?: string; /** Colour label on the timeline. */ tint?: string; /** Pieces cut from one element share a row. */ row?: string;
+  /** Seconds of the element hidden before this piece starts, and after it ends. A cut only changes these, never the animation. */ cutIn?: number; cutOut?: number;
+  fx?: Fx[];
   opacity?: number; scale?: number; rot?: number; dx?: number; dy?: number; ax?: number; ay?: number;
   /** Keyframes by property, in scene time. A property without keys keeps its plain value. */
   anim?: Record<string, Track>;
@@ -56,13 +77,13 @@ interface LayerBase {
 export interface GeoShape { type: 'Polygon' | 'MultiPolygon' | 'LineString' | 'MultiLineString'; coordinates: any }
 export interface HighlightLayer extends LayerBase { type: 'highlight'; place: string; fill: number; line: number; glow: number; dim: number;
   /** Shape brought in from a file, or drawn by hand. */ geo?: GeoShape;
-  progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; shadow?: number }
+  progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; shadow?: number; /** Border colour, when it differs from the fill. */ lineColor?: string }
 export type FontId = 'archivo' | 'wide' | 'caslon' | 'kufi';
 export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag' }
 export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target'; size: number; text: string; style: TextStyle }
 export interface LabelLayer extends LayerBase { type: 'label'; lng: number; lat: number; text: string; sub: string; style: TextStyle }
 export type Transport = 'plane' | 'car' | 'bus' | 'moto' | 'bike' | 'walk' | 'train' | 'ship';
-export type Head = 'none' | 'dot' | 'boat' | 'icon' | Transport;
+export type Head = 'none' | 'dot' | 'boat' | 'icon' | 'paper' | Transport;
 export type Dash = 'solid' | 'dashed' | 'dotted';
 export type LegCam = 'follow' | 'wide' | 'top';
 export interface Stop { lng: number; lat: number; name: string; place?: string; }
@@ -77,23 +98,34 @@ export interface RouteLayer extends LayerBase {
   type: 'route'; pts: Stop[]; path?: LngLat[]; legs?: Leg[];
   mode: 'arc' | 'ground'; height: number; width: number; dash: Dash;
   head: Head; stops: boolean; ghost: boolean; style: TextStyle; icon?: string;
-  progress?: number; glow?: number; dashShift?: number; headScale?: number; headRot?: number; headFade?: number; headShadow?: boolean;
+  progress?: number; glow?: number; dashShift?: number; headScale?: number; headRot?: number; headFade?: number; headShadow?: boolean; /** Share of the way that stays drawn behind the traveller. 0 keeps all of it. */ trail?: number;
 }
 export interface ImageLayer extends LayerBase { type: 'image'; lng: number; lat: number; src: string; ratio: number; size: number; caption: string }
-export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer;
+/** A drawn shape: a circle measured on the ground, or a flat shape in the frame. */
+export interface ShapeLayer extends LayerBase { type: 'shape'; lng: number; lat: number; form: 'circle' | 'rect' | 'line' | 'arrow'; km: number; w: number; h: number; stroke: number; fill: number }
+/** Changes the map, the air or the light for a while. */
+export interface LookLayer extends LayerBase { type: 'look'; part: 'map' | 'air' | 'light'; preset?: string; relief?: number; borders?: number; clouds?: number; atmosphere?: number; vignette?: number; brightness?: number; contrast?: number; saturation?: number; sepia?: number }
+/** Something over the whole picture. */
+export interface EffectLayer extends LayerBase { type: 'effect'; kind: 'bars' | 'tint' | 'flash' | 'blur' | 'grain' | 'vignette'; amount: number }
+export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer | ShapeLayer | LookLayer | EffectLayer;
 
-export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip';
+export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip' | 'zoom' | 'match' | 'pan' | 'orbit' | 'whip' | 'blur' | 'geo' | 'mask' | 'white' | 'earth' | 'through' | 'doc';
 export interface Scene {
   id: string; name: string; dur: number; cam: CameraTracks; look: Look; layers: Layer[];
   /** How the film arrives in this scene from the one before. */
-  trans: { kind: TransitionKind; dur: number };
+  trans: { kind: TransitionKind; dur: number; dir?: number; power?: number };
+  /** Camera movements stacked on the camera, in any order. */ moves?: MotionClip[];
+  /** The named part of the film this scene belongs to. */ comp?: string;
   thumb?: string; marks?: { t: number; name: string }[]; groups?: { id: string; name: string; shut?: boolean }[];
 }
 export type Boundary = 'defacto' | 'mar' | 'un';
 export interface Project {
-  v: 2; id: string; name: string; aspect: '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'; size?: [number, number]; fps: number;
-  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number;
+  v: 3; id: string; name: string; aspect: '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'; size?: [number, number]; fps: number;
+  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number; comps?: { id: string; name: string; shut?: boolean }[]; marks?: { t: number; name: string }[];
 }
 export const ratio = (p: Pick<Project, 'aspect' | 'size'>) => p.aspect === 'custom' ? (p.size?.[0] ?? 1920) / (p.size?.[1] ?? 1080) : { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '21:9': 64 / 27 }[p.aspect];
 export const uid = () => Math.random().toString(36).slice(2, 9);
 export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+/** When the whole element began and how long it lasts, whatever has been cut off this piece. */
+export const lifeStart = (l: Pick<Layer, 'start' | 'cutIn'>) => l.start - (l.cutIn ?? 0);
+export const lifeDur = (l: Pick<Layer, 'dur' | 'cutIn' | 'cutOut'>) => l.dur + (l.cutIn ?? 0) + (l.cutOut ?? 0);

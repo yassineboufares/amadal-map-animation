@@ -30,7 +30,7 @@ export function heading(a: LngLat, b: LngLat) {
 
 // ---------- sampling
 function segment<V>(keys: Key<V>[], t: number) { let i = 0; while (i < keys.length - 2 && t >= keys[i + 1].t) i++; return i; }
-export function samplePos(cam: CameraTracks, t: number): LngLat {
+export function samplePos(cam: CameraTracks, t: number, zoomAt = (u: number) => sampleNum(cam.zoom, u)): LngLat {
   if (cam.lng && cam.lat) return [sampleNum(cam.lng, t), sampleNum(cam.lat, t)];
   const k = cam.pos.keys; if (!k.length) return cam.pos.base;
   if (t <= k[0].t || k.length === 1) return k[0].v; if (t >= k[k.length - 1].t) return k[k.length - 1].v;
@@ -47,7 +47,7 @@ export function samplePos(cam: CameraTracks, t: number): LngLat {
   const km = angle(a.v, b.v) * RE / 1000; let f = km < 1e-6 ? 0 : segCurve(a.e, b.t - a.t, km, u);
   if (cam.linkPan) {
     // equal screen speed while zooming: distance covered follows the scale, not the clock
-    const z0 = sampleNum(cam.zoom, a.t), z1 = sampleNum(cam.zoom, b.t), z = sampleNum(cam.zoom, t);
+    const z0 = zoomAt(a.t), z1 = zoomAt(b.t), z = zoomAt(t);
     if (Math.abs(z1 - z0) > .3 && z >= Math.min(z0, z1) - 1e-6 && z <= Math.max(z0, z1) + 1e-6)
       f = (2 ** (z0 - z) - 1) / (2 ** (z0 - z1) - 1);
   }
@@ -58,27 +58,34 @@ export function sampleCam(c: CameraTracks, t: number): Cam {
   return { lng: wrap(lng), lat: clamp(lat, -84, 84), zoom: sampleNum(c.zoom, t), bearing: sampleNum(c.bearing, t), pitch: clamp(sampleNum(c.pitch, t), 0, 85), roll: sampleNum(c.roll, t), fov: clamp(sampleNum(c.fov, t), 5, 120) };
 }
 /** Set by the drawing code, which knows where routes and points are. */
-export const attach: { at: (s: Scene, id: string, t: number) => LngLat | null; course: (s: Scene, id: string, t: number) => number | null } = { at: () => null, course: () => null };
-/** The camera of one scene, including the element it is locked to. */
-export function sampleScene(s: Scene, t: number): Cam {
+export const attach: { at: (s: Scene, id: string, t: number) => LngLat | null; course: (s: Scene, id: string, t: number) => number | null; motion: (s: Scene, t: number) => Cam } = { at: () => null, course: () => null, motion: (s, t) => sampleScene0(s, t) };
+/** The camera of one scene: its keyframes, the element it is locked to, and the movements stacked on it. */
+export const sampleScene = (s: Scene, t: number): Cam => s.moves?.length ? attach.motion(s, t) : sampleScene0(s, t);
+/** The same without movements. */
+export function sampleScene0(s: Scene, t: number): Cam {
   const c = sampleCam(s.cam, t), k = s.cam.lock; if (!k) return c; const at = attach.at(s, k.id, t - k.delay); if (!at) return c;
   // averaged over a moment either side, so corners in the road do not shake the picture
   const n = k.smooth > .02 ? 8 : 0, sum = [0, 0, 0]; let sx = 0, sy = 0; for (let i = -n; i <= n; i++) { const q = t - k.delay + (n ? i / n * k.smooth : 0), w = 1 - Math.abs(i) / (n + 1), p = attach.at(s, k.id, q); if (!p) continue; const v = vec(p[0], p[1]); for (let j = 0; j < 3; j++) sum[j] += v[j] * w; if (k.turn > 0) { const h = attach.course(s, k.id, q); if (h !== null) { sx += Math.sin(h * DEG) * w; sy += Math.cos(h * DEG) * w; } } }
   const lng = Math.atan2(sum[1], sum[0]) / DEG, lat = Math.atan2(sum[2], Math.hypot(sum[0], sum[1])) / DEG; return { ...c, lng, lat, bearing: sx || sy ? c.bearing + Math.atan2(sx, sy) / DEG * k.turn : c.bearing };
 }
-/** Camera including a camera-move transition from the scene before. */
+/** Transitions in which the camera itself travels. The others mix pictures. */
+export const CAM_TRANS = new Set(['move', 'match', 'orbit', 'geo', 'earth', 'through', 'zoom', 'doc']);
+/** The camera, including how it arrives from the scene before. */
 export function sceneCam(s: Scene, prev: Scene | undefined, t: number): Cam {
-  const b = sampleScene(s, t);
-  if (s.trans.kind !== 'move' || !prev || t >= s.trans.dur) return b;
-  const a = sampleScene(prev, prev.dur), f = bezier([.45, 0, .2, 1], t / s.trans.dur);
-  const w = angle([a.lng, a.lat], [b.lng, b.lat]);
-  const need = Math.log2(1.6 / Math.max(w, 1e-6)) + .4, lift = Math.max(0, Math.min(a.zoom, b.zoom) - need);   // rise until both ends fit
-  const mix = (x: number, y: number) => x + (y - x) * f;
-  const zoom = mix(a.zoom, b.zoom) - lift * Math.sin(Math.PI * f) ** 1.2;
-  let g = f; const dz = b.zoom - a.zoom;
-  if (lift < .2 && Math.abs(dz) > .3) g = (2 ** (a.zoom - zoom) - 1) / (2 ** -dz - 1);
-  const [lng, lat] = slerp([a.lng, a.lat], [b.lng, b.lat], clamp(g, 0, 1));
-  return { lng, lat, zoom, bearing: a.bearing + wrap(b.bearing - a.bearing) * f, pitch: mix(a.pitch, b.pitch), roll: mix(a.roll, b.roll), fov: mix(a.fov, b.fov) };
+  const b = sampleScene(s, t), k = s.trans.kind;
+  if (!CAM_TRANS.has(k) || !prev || t >= s.trans.dur) return b;
+  const a = sampleScene(prev, prev.dur), u = t / s.trans.dur, p = s.trans.power ?? 1, mix = (x: number, y: number, g: number) => x + (y - x) * g, out = 1 - (1 - u) ** 3;
+  if (k === 'doc') return { ...b, zoom: b.zoom - .22 * p * (1 - out) };
+  if (k === 'zoom') return { ...b, zoom: b.zoom - 1.3 * p * (1 - out) };
+  if (k === 'match') { const g = bezier([.5, 0, .2, 1], u); return { ...b, zoom: mix(a.zoom, b.zoom, g), bearing: a.bearing + wrap(b.bearing - a.bearing) * g, pitch: mix(a.pitch, b.pitch, g), roll: mix(a.roll, b.roll, g), fov: mix(a.fov, b.fov, g) }; }
+  if (k === 'through') { if (u < .5) { const g = (u * 2) ** 3; return { ...a, zoom: Math.min(17, a.zoom + 4.5 * p * g), pitch: mix(a.pitch, a.pitch * .4, g) }; } const g = 1 - (2 - u * 2) ** 3; return { ...b, zoom: Math.max(.6, b.zoom - 3.5 * p * (1 - g)), pitch: mix(b.pitch * .4, b.pitch, g) }; }
+  // stays exactly where the last scene ended for a moment, so the map changes under a still camera
+  const f = k === 'geo' ? bezier([.45, 0, .2, 1], clamp((u - .3) / .7, 0, 1)) : bezier([.45, 0, .2, 1], u);
+  const w = angle([a.lng, a.lat], [b.lng, b.lat]), need = Math.log2(1.6 / Math.max(w, 1e-6)) + .4, lift = k === 'earth' ? Math.max(0, Math.min(a.zoom, b.zoom) - 1.3) : Math.max(0, Math.min(a.zoom, b.zoom) - need);   // rise until both ends fit
+  const zoom = mix(a.zoom, b.zoom, f) - lift * Math.sin(Math.PI * f) ** (k === 'earth' ? .8 : 1.2);
+  let g = f; const dz = b.zoom - a.zoom; if (lift < .2 && Math.abs(dz) > .3) g = (2 ** (a.zoom - zoom) - 1) / (2 ** -dz - 1); if (k === 'earth') g = clamp((f - .25) / .5, 0, 1) ** 2 * (3 - 2 * clamp((f - .25) / .5, 0, 1));
+  const [lng, lat] = slerp([a.lng, a.lat], [b.lng, b.lat], clamp(g, 0, 1)), flat = k === 'earth' ? 1 - Math.sin(Math.PI * f) * .9 : 1;
+  return { lng, lat, zoom, bearing: a.bearing + wrap(b.bearing - a.bearing) * f + (k === 'orbit' ? 360 * Math.round(Math.max(1, p)) * (s.trans.dir === 1 ? -1 : 1) * f : 0), pitch: mix(a.pitch, b.pitch, f) * flat, roll: mix(a.roll, b.roll, f), fov: mix(a.fov, b.fov, f) };
 }
 
 // ---------- editing

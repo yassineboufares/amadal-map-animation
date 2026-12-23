@@ -2,7 +2,7 @@
 import { RE, angle, bezier, slerp } from './camera';
 import { ease, sampleNum, setKey } from './anim';
 import type { Leg, LngLat, RouteLayer, Scene, Track, Transport } from './types';
-import { clamp } from './types';
+import { clamp, lifeDur, lifeStart } from './types';
 
 export const TRANSPORT: { id: Transport; name: string; mode: 'air' | 'road' | 'rail' | 'sea' }[] = [
   { id: 'plane', name: 'Plane', mode: 'air' }, { id: 'car', name: 'Car', mode: 'road' }, { id: 'bus', name: 'Bus', mode: 'road' }, { id: 'moto', name: 'Motorcycle', mode: 'road' },
@@ -51,19 +51,19 @@ export function lod(p: Part, m: number): Int32Array {
 // ---------- timing
 export const drawOn = (l: RouteLayer, local: number) => l.inAnim === 'draw' ? bezier([.45, .05, .3, 1], clamp(local / Math.max(.01, l.inDur), 0, 1)) : 1;
 /** 0 to 1 along the whole route at scene time t. */
-export const progressAt = (l: RouteLayer, t: number) => l.anim?.progress ? clamp(sampleNum(l.anim.progress, t), 0, 1) : l.progress ?? drawOn(l, t - l.start);
+export const progressAt = (l: RouteLayer, t: number) => l.anim?.progress ? clamp(sampleNum(l.anim.progress, t), 0, 1) : l.progress ?? drawOn(l, t - lifeStart(l));
 export interface LegTime { from: number; to: number; dur: number; wait: number }
 /** When each part starts and ends, read from the progress keyframes, so edits made on the timeline count too. */
 export function legTimes(l: RouteLayer): LegTime[] {
-  const n = l.legs?.length ?? 0, k = l.anim?.progress?.keys ?? [], out: LegTime[] = []; let last = l.start;
+  const n = l.legs?.length ?? 0, k = l.anim?.progress?.keys ?? [], out: LegTime[] = []; let last = lifeStart(l);
   for (let i = 0; i < n; i++) { const a = i / n + 1e-5, b = (i + 1) / n - 1e-5; let from = last, to = last; for (const q of k) if (q.v <= a) from = Math.max(from, q.t); const hit = k.find(q => q.v >= b && q.t >= from); to = hit ? hit.t : Math.max(from, k[k.length - 1]?.t ?? from); out.push({ from, to, dur: to - from, wait: from - last }); last = to; } return out;
 }
 /** Writes the progress keyframes from the wished durations and pauses of each part. */
 export function timeLegs(l: RouteLayer) {
-  const n = l.legs!.length, tr: Track = { base: 0, keys: [] }; let t = l.start; l.legs!.forEach((g, i) => { t += g.wait; const a = setKey(tr, t, i / n); tr.keys.find(k => k.id === a)!.e = g.ease ?? ease('easy'); t += g.dur; const b = setKey(tr, t, (i + 1) / n); tr.keys.find(k => k.id === b)!.e = ease('linear'); });
+  const n = l.legs!.length, tr: Track = { base: 0, keys: [] }; let t = lifeStart(l); l.legs!.forEach((g, i) => { t += g.wait; const a = setKey(tr, t, i / n); tr.keys.find(k => k.id === a)!.e = g.ease ?? ease('easy'); t += g.dur; const b = setKey(tr, t, (i + 1) / n); tr.keys.find(k => k.id === b)!.e = ease('linear'); });
   l.anim = { ...l.anim, progress: tr }; l.inAnim = 'none'; l.inDur = .3; return t;
 }
-export const journeyEnd = (l: RouteLayer) => l.anim?.progress?.keys.at(-1)?.t ?? l.start + l.dur;
+export const journeyEnd = (l: RouteLayer) => l.anim?.progress?.keys.at(-1)?.t ?? lifeStart(l) + lifeDur(l);
 /** Changes how long one part or the pause before it lasts. Hand-made keyframes inside it are stretched, later ones move along. */
 export function setLegTime(s: Scene, l: RouteLayer, i: number, x: { dur?: number; wait?: number }) {
   const T = legTimes(l)[i]; if (!T) return; const g = l.legs![i], w = x.wait === undefined ? T.wait : Math.max(0, x.wait), d = x.dur === undefined ? T.dur : Math.max(.2, x.dur), a0 = T.from - T.wait, dw = w - T.wait, dd = d - T.dur; g.wait = w; g.dur = d;
@@ -77,3 +77,5 @@ export function setLegTime(s: Scene, l: RouteLayer, i: number, x: { dur?: number
   l.dur = Math.max(.5, l.dur + dw + dd); const need = Math.round((l.start + l.dur) * 100) / 100; if (need > s.dur || Math.abs(s.dur - (need - dw - dd)) < .05) s.dur = need;
 }
 export const legMeters = (l: RouteLayer, i: number) => l.legs?.[i].meters ?? (routePath(l).parts[i]?.total ?? 0) * RE;
+/** When the traveller reaches the last stop. */
+export const arrival = (l: RouteLayer) => l.anim?.progress ? l.anim.progress.keys.at(-1)?.t ?? lifeStart(l) : l.inAnim === 'draw' ? lifeStart(l) + l.inDur : lifeStart(l);

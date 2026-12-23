@@ -4,12 +4,14 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature } from 'geojson';
 import { Air } from './atmosphere';
 import { DEG, sceneCam, wrap } from './camera';
+import { area } from './fx';
+import { Patch } from './patch';
 import { draw, imagesReady, phase, vignette, visible, type DrawCtx } from './overlay';
 import { resolve } from './props';
 import { registerImagery } from './imagery';
 import { groundAt, loadGround, loadRegions, net, registerPack } from './pack';
-import { loadPlaces, loadWorld, shape } from './places';
-import { BORDER_COLOR, COLORS, LABELS, buildStyle, gradeCss, scaled } from './style';
+import { loadPlaces, loadWorld, regionsOf, shape } from './places';
+import { BORDER_COLOR, COLORS, LABELS, buildStyle, gradeCss, scaled, withPreset } from './style';
 import type { Boundary, Cam, HighlightLayer, Layer, LngLat, Look, Project, Scene } from './types';
 import { clamp } from './types';
 
@@ -28,7 +30,7 @@ export class Stage {
   private hl = new Map<string, { key: any; ready: boolean }>(); private styleKey = ''; private streetIn: Promise<void> | null = null; private streetLayers: { id: string; vis: string; kind: StreetKind; paint: any; layout: any; type: string }[] = [];
   /** Which part of the picture is drawn. Separate parts come out on a clear background and line up exactly. */
   pass: Pass = {};
-  private cur: { project: Project; scene: Scene; t: number; cam: Cam; ground: number } | null = null;
+  private cur: { project: Project; scene: Scene; t: number; cam: Cam; ground: number; look: Look; css: string } | null = null;
   private mapBox: HTMLDivElement; onDraw: (() => void) | null = null; ready!: Promise<void>; errors = new Set<string>();
   constructor(public el: HTMLElement) {
     this.mapBox = document.createElement('div'); this.mapBox.className = 'stage-map'; this.overlay = document.createElement('canvas'); this.overlay.className = 'stage-overlay'; el.append(this.mapBox, this.overlay);
@@ -39,14 +41,14 @@ export class Stage {
       const m = this.map = new ml.Map({ container: this.mapBox, style: buildStyle(regions), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: this.k, maxPitch: 85, minZoom: -2, maxZoom: 20, renderWorldCopies: false, centerClampedToGround: false, trackResize: false, maxCanvasSize: [16384, 16384], canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' }, maxTileCacheZoomLevels: 6 } as ml.MapOptions);
       m.on('error', e => { const s = String((e as any).error?.message || e); if ((e as any).sourceId === 'hd' && ++this.hdFails > 5 && !this.hdOk) { net.hd = false; this.styleKey = ''; net.listeners.forEach(f => f()); this.refresh(); } if (this.errors.size < 40) this.errors.add(s); });
       m.on('sourcedata', e => { if (e.sourceId === 'hd' && e.tile && (e.tile as any).state === 'loaded') this.hdOk = true; });
-      m.on('render', () => { this.paint(); this.onDraw?.(); });
+      m.on('render', () => { this.freshPatches(); this.paint(); this.onDraw?.(); });
       await new Promise<void>(r => m.once('style.load', () => r())); m.addLayer(this.air);
     })();
   }
   /** The map is drawn slightly larger than the frame, because MapLibre can miss a sliver of tile at the very edge. */
   private bleed = 0; private k = 1;
   /** Copies the visible part of the map onto a canvas of any size. */
-  drawMap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, plain = false) { const c = this.map.getCanvas(), fx = c.width / (this.w / this.k + this.bleed * 2), m = this.bleed * fx, f = plain ? 'none' : gradeCss(this.cur?.scene.look.grade); if (f !== 'none') g.filter = f; g.drawImage(c, m, m, this.w / this.k * fx, this.h / this.k * fx, 0, 0, w, h); if (f !== 'none') g.filter = 'none'; }
+  drawMap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, plain = false) { const c = this.map.getCanvas(), fx = c.width / (this.w / this.k + this.bleed * 2), m = this.bleed * fx, f = plain ? 'none' : (this.cur?.css ?? 'none').replace(/blur\(([\d.]+)px\)/, (_, x) => `blur(${(+x * h / 1080).toFixed(2)}px)`); if (f !== 'none') g.filter = f; g.drawImage(c, m, m, this.w / this.k * fx, this.h / this.k * fx, 0, 0, w, h); if (f !== 'none') g.filter = 'none'; }
   /** The map always thinks the frame is 1080 high and only its sharpness changes, so lines, names and tiles are the same in the preview and in a 4K export. */
   size(w: number, h: number) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); if (w === this.w && h === this.h) return;
@@ -59,8 +61,8 @@ export class Stage {
   /** Shows one moment of one scene. `cam` overrides the timeline while the user is framing a shot. */
   show(project: Project, scene: Scene, prev: Scene | undefined, t: number, cam?: Cam | null) {
     if (!this.map?.style) return;
-    const c = cam ?? sceneCam(scene, prev, t), ex = this.style(project, scene.look, c);
-    this.cur = { project, scene, t, cam: c, ground: groundAt(c.lng, c.lat) * ex * smooth(6.5, 9, c.zoom) };
+    const c = cam ?? sceneCam(scene, prev, t), look = lookAt(scene, t), soft = blurAt(scene, t), grade = gradeCss(look.grade), css = soft > .05 ? (grade === 'none' ? '' : grade + ' ') + `blur(${soft.toFixed(2)}px)` : grade; this.css = css; const ex = this.style(project, look, c); this.prev = prev;
+    this.cur = { project, scene, t, look, css, cam: c, ground: groundAt(c.lng, c.lat) * ex * smooth(6.5, 9, c.zoom) };
     this.highlights(scene.layers, project.boundary, t); this.syncAir(); this.pose(); this.map.triggerRepaint();
   }
   private pose() {
@@ -70,7 +72,7 @@ export class Stage {
   }
   private hdFails = 0; private hdOk = false; private prev: Scene | undefined;
   refresh() { if (this.cur) { const { project, scene, t, cam } = this.cur; this.show(project, scene, this.prev, t, cam); } }
-  private exag = -1;
+  private exag = -1; private css = 'none';
   private style(p: Project, l: Look, c: Cam) {
     const m = this.map, clear = !!this.pass.clear, key = [l.style, p.hd, p.boundary, l.borders > 0, l.buildings, clear, (l.roads ?? 0) > 0, JSON.stringify([l.colors, l.labels])].join('|');
     if (key !== this.styleKey) {
@@ -95,7 +97,7 @@ export class Stage {
       m.setFilter('b:line', ['in', ['get', 'kind'], ['literal', kinds]]); m.setPaintProperty('b:line', 'line-color', col); m.setPaintProperty('b:coast', 'line-color', col);
       if (l.style === 'brand') { const q = { ...COLORS, ...C }; m.setPaintProperty('brand:sea', 'background-color', q.sea); m.setPaintProperty('brand:land', 'fill-color', q.land); m.setPaintProperty('brand:lakes', 'fill-color', q.water); m.setPaintProperty('brand:rivers', 'line-color', q.water); }
     }
-    const z = c.zoom, box = this.mapBox.style, f = gradeCss(l.grade); if (box.filter !== f) box.filter = f; if (l.style !== 'street' && l.roads && !clear) for (const s of this.streetLayers) if (s.kind === 'road') m.setPaintProperty(s.id, (s.type === 'fill' ? 'fill' : 'line') + '-opacity' as any, l.roads);
+    const z = c.zoom, box = this.mapBox.style, f = this.css; if (box.filter !== f) box.filter = f; if (l.style !== 'street' && l.roads && !clear) for (const s of this.streetLayers) if (s.kind === 'road') m.setPaintProperty(s.id, (s.type === 'fill' ? 'fill' : 'line') + '-opacity' as any, l.roads);
     m.setPaintProperty('b:line', 'line-width', 1.5); m.setPaintProperty('b:line', 'line-opacity', l.borders); m.setPaintProperty('b:coast', 'line-width', 1.1); m.setPaintProperty('b:coast', 'line-opacity', l.style === 'satellite' || l.style === 'street' ? 0 : l.borders * .6);
     m.setPaintProperty('g:clouds', 'raster-opacity', l.clouds * (1 - smooth(3, 5.6, c.zoom)) * .9);
     // relief matters once mountains are large enough to see
@@ -129,12 +131,22 @@ export class Stage {
     }
     for (const id of [...this.hl.keys()]) if (!want.has(id)) { this.drop(id); this.hl.delete(id); }
     // the top row of the timeline lies on top here too
-    const order = all.filter(l => l.type === 'highlight').map(l => l.id).reverse(), ok = order.filter(id => m.getLayer(`h-${id}-line`)), sig = ok.join(); if (sig !== this.order) { this.order = sig; for (const id of ok) for (const k of PIECES) m.moveLayer(`h-${id}-${k}`, 'g:clouds'); }
+    const order = all.filter(l => l.type === 'highlight').map(l => l.id).reverse(), ok = order.filter(id => m.getLayer(`h-${id}-line`)), sig = ok.join(); if (sig !== this.order) { this.order = sig; for (const id of ok) for (const k of PIECES) if (m.getLayer(`h-${id}-${k}`)) m.moveLayer(`h-${id}-${k}`, 'g:clouds'); }
   }
+  /** Pictures of areas that are being revealed or painted. Each is made once and thrown away with its element. */
+  private patches = new Map<string, { p: Patch | null; stale: boolean; on: boolean }>(); private shapes = new Map<string, Feature>();
+  private patch(l: HighlightLayer): Patch | null {
+    const have = this.patches.get(l.id); if (have) return have.p; const f = this.shapes.get(l.id); if (!f || !/Polygon/.test(f.geometry.type)) return null; const e = { p: null as Patch | null, stale: false, on: false }; this.patches.set(l.id, e);
+    const make = (r: Feature[]) => { if (this.patches.get(l.id) !== e || !this.map.getLayer(`h-${l.id}-solid`)) return; const p = e.p = new Patch(f, r), id = `h-${l.id}-paint`; this.map.addSource(`h-${l.id}-p`, { type: 'canvas', canvas: p.canvas, animate: false, coordinates: p.corners } as any); this.map.addLayer({ id, type: 'raster', source: `h-${l.id}-p`, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } }, `h-${l.id}-solid`); };
+    if (l.fx?.some(x => x.k === 'parts')) { this.waiting++; regionsOf(l.place).catch(() => []).then(r => { make(r); this.waiting--; this.refresh(); }); } else make([]); return e.p;
+  }
+  private waiting = 0;
+  /** Hands changed pictures to the graphics card, once each. */
+  private freshPatches() { for (const [id, e] of this.patches) { const src = this.map.getSource(`h-${id}-p`) as any; if (!e.p || !src) continue; if (!e.stale) { src._playing = false; continue; } if (src._playing && Object.keys(src.tiles).length) { e.stale = false; src._playing = false; } } }
   private order = ''; missing = new Set<string>();
-  private drop(id: string) { for (const k of PIECES) if (this.map.getLayer(`h-${id}-${k}`)) this.map.removeLayer(`h-${id}-${k}`); for (const k of ['a', 'l', 'm']) if (this.map.getSource(`h-${id}-${k}`)) this.map.removeSource(`h-${id}-${k}`); }
+  private drop(id: string) { this.patches.delete(id); this.shapes.delete(id); for (const k of PIECES) if (this.map.getLayer(`h-${id}-${k}`)) this.map.removeLayer(`h-${id}-${k}`); for (const k of ['a', 'l', 'm', 'p']) if (this.map.getSource(`h-${id}-${k}`)) this.map.removeSource(`h-${id}-${k}`); }
   private addShape(id: string, f: Feature) {
-    this.drop(id); this.order = ''; const m = this.map, g = f.geometry, ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [], ls = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : ps.flat();
+    this.drop(id); this.shapes.set(id, f); this.order = ''; const m = this.map, g = f.geometry, ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [], ls = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : ps.flat();
     const src = (k: string, geometry: any, x = {}) => m.addSource(`h-${id}-${k}`, { type: 'geojson', tolerance: .15, data: { type: 'Feature', properties: {}, geometry }, ...x });
     src('a', ps.length ? { type: 'MultiPolygon', coordinates: ps } : { type: 'MultiPolygon', coordinates: [] }); src('l', { type: 'MultiLineString', coordinates: ls }, { lineMetrics: true });
     src('m', { type: 'Polygon', coordinates: ps.length ? [[[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]], ...ps.map(p => p[0])] : [] });
@@ -147,30 +159,32 @@ export class Stage {
     m.addLayer({ id: `h-${id}-line`, type: 'line', source: `h-${id}-l`, layout: { ...line.layout, ...hid }, paint: { 'line-opacity': 0 } }, 'g:clouds');
   }
   private paintShape(l: HighlightLayer, p: ReturnType<typeof phase>) {
-    const m = this.map, id = (k: string) => `h-${l.id}-${k}`, set = (k: string, a: string, v: any) => m.setPaintProperty(id(k), a as any, v), on = p.on, up = (l.extrude ?? 0) * p.i, need: Record<string, boolean> = { dim: l.dim > 0, glow: l.glow > 0, shadow: (l.shadow ?? 0) > 0, solid: up > .01, fill: up <= .01, line: true };
-    for (const k of PIECES) m.setLayoutProperty(id(k), 'visibility', on && need[k] ? 'visible' : 'none'); if (!on) return;
-    const own = l.progress !== undefined, drawing = l.inAnim === 'draw' && !own, e = own ? l.progress! : drawing ? 1 - (1 - p.i) ** 2 : 1, op = l.opacity ?? 1, f = (drawing ? smooth(.35, 1, p.i) * op * p.o : p.a), la = drawing ? p.o * op : p.a;
-    set('dim', 'fill-opacity', l.dim * f); set('fill', 'fill-color', l.color); set('fill', 'fill-opacity', l.fill * f); if (up > .01) { set('solid', 'fill-extrusion-color', l.color); set('solid', 'fill-extrusion-height', up * 1000); set('solid', 'fill-extrusion-opacity', Math.max(.05, Math.min(1, (.35 + l.fill) * f))); }
-    const grad = e >= .999 ? ['interpolate', ['linear'], ['line-progress'], 0, l.color, 1, l.color] : e <= .0005 ? ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)'] : ['step', ['line-progress'], l.color, e, 'rgba(0,0,0,0)'];
-    set('line', 'line-gradient', grad); set('line', 'line-width', l.line); set('line', 'line-opacity', la); set('line', 'line-dasharray', l.dash === 'dashed' ? [2.2, 2.2] : undefined);
-    set('glow', 'line-gradient', grad); set('glow', 'line-width', l.line * 5 + 10); set('glow', 'line-blur', l.line * 4 + 8); set('glow', 'line-opacity', la * l.glow * .7); set('shadow', 'line-opacity', la * (l.shadow ?? 0) * .8);
+    const m = this.map, id = (k: string) => `h-${l.id}-${k}`, set = (k: string, a: string, v: any) => m.setPaintProperty(id(k), a as any, v), on = p.on, x = on ? area(l, this.cur?.t ?? 0) : null, use = x ? Patch.needs(x) : { on: false, border: false }, patch = use.on ? this.patch(l) : null, painted = !!patch, up = ((l.extrude ?? 0) + (x?.up ?? 0)) * p.i, dim = Math.max(l.dim, x?.dim ?? 0), shine = l.glow + (x?.glow ?? 0) + (x?.edge ?? 0) * .6;
+    const need: Record<string, boolean> = { dim: dim > 0, glow: shine > .003 && !(painted && use.border), shadow: (l.shadow ?? 0) > 0, solid: up > .01, fill: up <= .01 && !painted, line: !(painted && use.border), paint: painted };
+    for (const k of PIECES) if (m.getLayer(id(k))) m.setLayoutProperty(id(k), 'visibility', on && need[k] ? 'visible' : 'none'); if (!on) return;
+    const own = l.progress !== undefined, drawing = l.inAnim === 'draw' && !own, e = Math.min(x?.draw ?? 1, own ? l.progress! : drawing ? 1 - (1 - p.i) ** 2 : 1), op = l.opacity ?? 1, f = (drawing ? smooth(.35, 1, p.i) * op * p.o : p.a), la = (drawing ? p.o * op : p.a) * Math.min(1, x?.line ?? 1), ff = Math.min(1, l.fill * f * (x?.fill ?? 1)), edge = l.lineColor ?? l.color, wide = l.line * (x?.wide ?? 1);
+    set('dim', 'fill-opacity', Math.min(.96, l.dim * f + ((x?.dim ?? 0) > 0 ? Math.max(0, x!.dim! - l.dim * f) : 0) * p.a)); set('fill', 'fill-color', l.color); set('fill', 'fill-opacity', ff); if (up > .01) { set('solid', 'fill-extrusion-color', l.color); set('solid', 'fill-extrusion-height', up * 1000); set('solid', 'fill-extrusion-opacity', Math.max(.05, Math.min(1, (.35 + l.fill) * f * (x?.fill ?? 1)))); }
+    const ramp = (c: string) => e >= .999 ? ['interpolate', ['linear'], ['line-progress'], 0, c, 1, c] : e <= .0005 ? ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)'] : ['step', ['line-progress'], c, e, 'rgba(0,0,0,0)'];
+    set('line', 'line-gradient', ramp(edge)); set('line', 'line-width', wide); set('line', 'line-opacity', la); set('line', 'line-dasharray', l.dash === 'dashed' ? [2.2, 2.2] : undefined);
+    const gw = Math.max(l.glow > 0 ? wide * 5 + 10 : 0, x?.glowW ?? 0, wide * 5 + 10); set('glow', 'line-gradient', ramp(x?.glowC ?? edge)); set('glow', 'line-width', gw); set('glow', 'line-blur', gw * .8); set('glow', 'line-opacity', Math.min(1, la * shine * .7)); set('shadow', 'line-opacity', la * (l.shadow ?? 0) * .8);
+    if (patch) { const c = this.cur!.cam; patch.draw(l, x!, ff, la, use.border, c.zoom + Math.log2(Math.cos(c.lat * DEG))); const rec = this.patches.get(l.id)!; if (patch.dirty) { patch.dirty = false; rec.stale = true; } if (rec.stale) { const src = m.getSource(`h-${l.id}-p`) as any; if (src) src._playing = true; } }
   }
   elev = (lng: number, lat: number) => { if (this.exag <= 0 || !this.cur || this.cur.cam.zoom < 4) return 0; return Math.max(0, this.map.queryTerrainElevation([lng, lat]) ?? 0); };
   private paint() {
-    if (!this.cur) return; const { scene, cam, ground, t } = this.cur, g = this.overlay.getContext('2d')!; g.clearRect(0, 0, this.w, this.h); if (!this.pass.clear) vignette(g, this.w, this.h, scene.look.vignette); if (!this.pass.bare) this.drawOver(g, this.pass);
+    if (!this.cur) return; const { look } = this.cur, g = this.overlay.getContext('2d')!; g.clearRect(0, 0, this.w, this.h); if (!this.pass.clear) vignette(g, this.w, this.h, look.vignette); if (!this.pass.bare) this.drawOver(g, this.pass);
   }
   /** Draws the elements alone. The export of separate layers calls this once for every layer of the same frame. */
-  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, cam, ground, t } = this.cur; draw({ g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: scene.look.preset === 'vintage' || ['minimal', 'street', 'topographic', 'political'].includes(scene.look.style), only: x.only, part: x.part }, scene.layers); }
+  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, look, cam, ground, t } = this.cur; draw({ g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: look.preset === 'vintage' || ['minimal', 'street', 'topographic', 'political'].includes(look.style), only: x.only, part: x.part }, scene.layers); }
   /** Called just before MapLibre draws, so the air pass matches the camera. */
-  syncAir() { if (!this.cur) return; const { scene, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: scene.look.atmosphere, stars: scene.look.stars, sun: scene.look.sun, day: scene.look.style !== 'dark', off: !!this.pass.clear }; }
+  syncAir() { if (!this.cur) return; const { look, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: look.atmosphere, stars: look.stars, sun: look.sun, day: look.style !== 'dark', off: !!this.pass.clear }; }
 
   // ---------- frame-accurate rendering
-  pending() { return this.streetIn && !this.streetLayers.length ? true : [...this.hl.values()].some(x => !x.ready) || !this.map.loaded() || !this.map.areTilesLoaded(); }
+  pending() { return this.waiting > 0 || this.streetIn && !this.streetLayers.length ? true : [...this.hl.values()].some(x => !x.ready) || !this.map.loaded() || !this.map.areTilesLoaded(); }
   /** Draws the current moment and waits until every tile it needs has arrived. When all is ready the map is drawn once.
       It gives up only after `quiet` ms of waiting without anything new. Time the computer spends drawing does not count, so a slow computer or connection still gets a whole picture. */
   async settle(quiet = 15000, most = 300000) {
     let idle = 0; const t0 = performance.now(), heard = (e: any) => { if (e.tile || e.type === 'error') idle = 0; }, off = () => { this.map.off('data', heard); this.map.off('error', heard); }; this.map.on('data', heard); this.map.on('error', heard);
-    const missing = () => [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
+    const missing = () => this.waiting > 0 || [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
     for (;;) {
       const before = missing(); this.map.redraw(); if (!before && !this.pending()) { off(); return true; }
       if (idle > quiet || performance.now() - t0 > most) { off(); return false; } if (this.pending()) { const t = performance.now(); await this.drained(60); idle += Math.min(400, performance.now() - t); }
@@ -198,9 +212,17 @@ export class Stage {
   destroy() { this.map?.remove(); this.el.replaceChildren(); }
 }
 export interface Pass { /** No map, only highlighted areas on a clear background. */ clear?: boolean; /** No elements at all. */ bare?: boolean; only?: (l: Layer) => boolean; part?: DrawCtx['part'] }
-const PIECES = ['dim', 'shadow', 'fill', 'solid', 'glow', 'line'];
+const PIECES = ['dim', 'shadow', 'fill', 'paint', 'solid', 'glow', 'line'];
 type StreetKind = 'land' | 'water' | 'road' | 'building' | '3d' | 'country' | 'city' | 'roadname' | 'poi' | 'edge';
 function streetKind(y: any): StreetKind { const s = y['source-layer']; if (y.type === 'symbol') return s === 'place' ? /country|continent/.test(y.id) ? 'country' : 'city' : s === 'transportation_name' || s === 'transportation' ? 'roadname' : 'poi'; if (s === 'boundary') return 'edge'; if (s === 'transportation') return 'road'; if (s === 'building') return 'building'; if (s === 'water' || s === 'waterway') return 'water'; return 'land'; }
+const PARTS = { map: ['relief', 'borders', 'contrast', 'saturation'], air: ['clouds', 'atmosphere'], light: ['brightness', 'contrast', 'sepia', 'vignette'] } as const, GRADE = new Set(['brightness', 'contrast', 'saturation', 'sepia']);
+export const LOOK_PARTS = PARTS;
+/** The map settings at one moment: the scene's own, with every look element that is running blended in. */
+export function lookAt(s: Scene, t: number): Look {
+  let out = s.look; for (const l0 of visible(s.layers).slice().reverse()) { if (l0.type !== 'look' || t < l0.start - 1e-6 || t >= l0.start + l0.dur) continue; const l = resolve(l0, t), a = phase(l, t).a; if (a <= 0) continue; let n: any = { ...out, ...(out.grade ? { grade: { ...out.grade } } : {}) }; if (l.preset && a >= .5) { const v = n; n = { ...withPreset(v, l.preset), sun: v.sun, stars: v.stars }; }
+    for (const k of PARTS[l.part]) { const v = (l as any)[k]; if (v === undefined) continue; if (GRADE.has(k)) { n.grade ??= { brightness: 1, contrast: 1, saturation: 1, sepia: 0 }; n.grade[k] += (v - n.grade[k]) * a; } else n[k] += (v - n[k]) * a; } out = n; } return out;
+}
+const blurAt = (s: Scene, t: number) => { let b = 0; for (const l0 of visible(s.layers)) if (l0.type === 'effect' && l0.kind === 'blur' && t >= l0.start - 1e-6 && t < l0.start + l0.dur) { const l = resolve(l0, t); b += l.amount * 24 * phase(l, t).a; } return b; };
 const mixHex = (a: string, b: string, f: number) => { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), m = (s: number) => Math.round((x >> s & 255) * (1 - f) + (y >> s & 255) * f) << s; return '#' + (m(16) | m(8) | m(0)).toString(16).padStart(6, '0'); };
 const smooth = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const ch = new MessageChannel(), q: (() => void)[] = []; ch.port1.onmessage = () => q.shift()?.();

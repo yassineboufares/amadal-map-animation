@@ -6,6 +6,7 @@ import type { Project, Scene } from './types';
 import { ratio } from './types';
 import { shape } from './places';
 import { visible } from './overlay';
+import { NOW, PICTURE, mixFrames } from './mix';
 import type { Sink } from './zip';
 import type { Layer } from './types';
 
@@ -29,14 +30,9 @@ export function creditLine(g: CanvasRenderingContext2D, w: number, h: number, s:
   const max = w * .8, lines: string[] = []; let cur = ''; for (const part of s.split(' · ')) { const n = cur ? cur + ' · ' + part : part; if (g.measureText(n).width > max && cur) { lines.push(cur); cur = part; } else cur = n; } lines.push(cur);
   lines.reverse().forEach((l, i) => g.fillText(l, w - z * 1.2, h - z * 1 - i * z * 1.35)); g.restore();
 }
-/** Mixes in the frame the last scene ended on. `f` runs 0 to 1 through the transition. */
-export function blendFrom(g: CanvasRenderingContext2D, kind: Scene['trans']['kind'], f: number, last: CanvasImageSource | null, w: number, h: number) {
-  if (kind === 'dissolve') { if (last) { g.globalAlpha = 1 - f * f * (3 - 2 * f); g.drawImage(last, 0, 0, w, h); g.globalAlpha = 1; } return; }
-  if (kind === 'dip') { if (f < .5) { if (last) g.drawImage(last, 0, 0, w, h); } g.globalAlpha = 1 - Math.abs(f - .5) * 2; g.fillStyle = '#070d16'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
-}
-
 /** Mixes two clear pictures without the fade turning dark. */
-function blendClear(g: CanvasRenderingContext2D, kind: Scene['trans']['kind'], f: number, now: CanvasImageSource, last: CanvasImageSource | null, w: number, h: number) {
+function blendClear(g: CanvasRenderingContext2D, tr: Scene['trans'], f: number, now: CanvasImageSource, last: CanvasImageSource | null, w: number, h: number) {
+  let kind = tr.kind; if (!['dissolve', 'dip', 'white', 'match'].includes(kind)) { g.clearRect(0, 0, w, h); if (kind === 'through' || kind === 'doc') { g.drawImage(now, 0, 0); return; } if (!NOW.has(kind)) g.drawImage(now, 0, 0); mixFrames(g, tr, f, last, now, w, h); return; } if (kind === 'match') { kind = 'dissolve'; f = Math.min(1, f / .35); }
   const e = kind === 'dissolve' ? f * f * (3 - 2 * f) : 0, a = kind === 'dissolve' ? e : f < .5 ? 0 : f * 2 - 1, b = kind === 'dissolve' ? 1 - e : f < .5 ? 1 - f * 2 : 0;
   g.clearRect(0, 0, w, h); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; if (a > 0) g.drawImage(now, 0, 0); g.globalAlpha = b; if (last && b > 0) g.drawImage(last, 0, 0, w, h); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
 }
@@ -46,14 +42,14 @@ interface Group { dir: string; has: (l: Layer) => boolean; part?: 'line' | 'head
 /** What goes into which folder. Order is bottom to top, so stacking them in this order rebuilds the film. */
 export const GROUPS: Group[] = [
   { dir: '05_Highlights_RGBA', has: l => l.type === 'highlight', map: true }, { dir: '02_Route_RGBA', has: l => l.type === 'route', part: 'line' }, { dir: '03_Vehicle_RGBA', has: l => l.type === 'route' && (l.head !== 'none' || !!l.legs?.some(g => g.head && g.head !== 'none')), part: 'head' },
-  { dir: '04_Labels_RGBA', has: l => l.type === 'label' || (l.type === 'route' && l.stops), part: 'names' }, { dir: '06_Markers_RGBA', has: l => l.type === 'marker' }, { dir: '07_Images_RGBA', has: l => l.type === 'image' }];
+  { dir: '04_Labels_RGBA', has: l => l.type === 'label' || (l.type === 'route' && l.stops), part: 'names' }, { dir: '06_Markers_RGBA', has: l => l.type === 'marker' }, { dir: '07_Images_RGBA', has: l => l.type === 'image' }, { dir: '08_Shapes_RGBA', has: l => l.type === 'shape' }, { dir: '09_Effects_RGBA', has: l => l.type === 'effect' && l.kind !== 'blur' }];
 const NOTE = (w: number, h: number, fps: number, dirs: string[], credit: string) => `AMADAL MAPS ANIMATION, separate layers\r\n${w} x ${h}, ${fps} frames a second\r\n\r\nPremiere Pro: import 01_Base_Map.mp4, then for each folder choose its first picture and tick "Image Sequence".\r\nSet each sequence to ${fps} frames a second with Modify > Interpret Footage. Put everything at the same start time.\r\nAfter Effects and DaVinci Resolve read the same files.\r\n\r\nStack from bottom to top:\r\n01_Base_Map.mp4\r\n${dirs.join('\r\n')}\r\n\r\nMap data: ${credit}\r\n`;
 
 export interface Result { blob: Blob | null; late: number; frames: number; seconds: number; files: number; bytes: number }
 export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress) => void, signal: AbortSignal, file?: FileSystemWritableFileStream, sink?: Sink): Promise<Result> {
   const { w, h } = outSize(p, o.height), hosts: HTMLElement[] = [], stages: Stage[] = [], stage = () => { const d = document.createElement('div'); d.className = 'render-host'; document.body.append(d); hosts.push(d); const s = new Stage(d); stages.push(s); return s; };
   const layers = o.format === 'layers', clear = o.format === 'alpha' || o.format === 'png', film = o.format !== 'png', all = o.scenes.flatMap(i => visible(p.scenes[i].layers)), lit = all.some(l => l.type === 'highlight');
-  const st = stage(), canvas = surface(w, h), g = canvas.getContext('2d', { alpha: clear })!, last = surface(w, h); let haveLast = false; if (clear) st.pass = { clear: true }; if (layers) st.pass = { bare: true };
+  const st = stage(), canvas = surface(w, h), g = canvas.getContext('2d', { alpha: clear })!, last = surface(w, h); let haveLast = false, both: HTMLCanvasElement | null = null; if (clear) st.pass = { clear: true }; if (layers) st.pass = { bare: true };
   // clear highlights need a map of their own beside the one that draws the picture
   const over = layers && lit ? stage() : null; if (over) over.pass = { clear: true, only: l => l.type === 'highlight' };
   const groups = layers ? GROUPS.filter(q => all.some(q.has)) : [], tmp = surface(layers || clear ? w : 1, layers || clear ? h : 1), tg = tmp.getContext('2d')!, mix = surface(layers || clear ? w : 1, layers || clear ? h : 1), mg = mix.getContext('2d')!, lastOf = new Map(groups.map(q => [q.dir, surface(w, h)]));
@@ -66,16 +62,16 @@ export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress)
     if (out && src) { out.addVideoTrack(src, { frameRate: o.fps }); await out.start(); }
     const jobs = o.scenes.map(i => ({ i, s: p.scenes[i], n: Math.max(1, Math.round(p.scenes[i].dur * o.fps)) })), total = jobs.reduce((a, j) => a + j.n, 0); let k = 0, late = 0;
     for (const j of jobs) {
-      await Promise.all(stages.map(s => s.prepare(j.s))); const prev = o.scenes.includes(j.i - 1) ? p.scenes[j.i - 1] : undefined, tr = j.s.trans, fades = tr.kind === 'dissolve' || tr.kind === 'dip';
+      await Promise.all(stages.map(s => s.prepare(j.s))); const prev = o.scenes.includes(j.i - 1) ? p.scenes[j.i - 1] : undefined, tr = j.s.trans, fades = PICTURE.has(tr.kind);
       for (let f = 0; f < j.n; f++, k++) {
         if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
         const t = f / o.fps, no = String(k + 1).padStart(6, '0'), mixing = prev && fades && t < tr.dur, u = (t + 1 / o.fps) / (tr.dur + 1 / o.fps); st.show(p, j.s, prev, t); if (!await st.settle(20000)) late++;
         if (clear) {
-          tg.clearRect(0, 0, w, h); st.compose(tg, true); if (mixing) blendClear(g, tr.kind, u, tmp, haveLast ? last : null, w, h); else { g.clearRect(0, 0, w, h); g.drawImage(tmp, 0, 0); }
+          tg.clearRect(0, 0, w, h); st.compose(tg, true); if (mixing) blendClear(g, tr, u, tmp, haveLast ? last : null, w, h); else { g.clearRect(0, 0, w, h); g.drawImage(tmp, 0, 0); }
           if (f === j.n - 1) { const q = last.getContext('2d')!; q.clearRect(0, 0, w, h); q.drawImage(canvas, 0, 0); haveLast = true; }
           if (o.format === 'png') await sink!.put(`frame_${no}.png`, await png(canvas));
         } else {
-          st.compose(g, true); if (mixing) blendFrom(g, tr.kind, u, haveLast ? last : null, w, h);
+          st.compose(g, true); if (mixing) { let now: HTMLCanvasElement | null = null; if (NOW.has(tr.kind)) { now = both ??= surface(w, h); now.getContext('2d')!.drawImage(canvas, 0, 0); } mixFrames(g, tr, u, haveLast ? last : null, now, w, h); }
           if (f === j.n - 1) { last.getContext('2d')!.drawImage(canvas, 0, 0); haveLast = true; }
           if (o.credit) creditLine(g, w, h, o.credit);
         }
@@ -84,7 +80,7 @@ export async function exportFilm(p: Project, o: ExportOptions, on: (x: Progress)
           for (const q of groups) {
             const any = showing.some(q.has); tg.clearRect(0, 0, w, h);
             if (any) { if (q.map) over!.drawClear(tg, w, h); else st.drawOver(tg, { only: q.has, part: q.part }); }
-            const keep = lastOf.get(q.dir)!; let pic: HTMLCanvasElement | null = any ? tmp : null; if (mixing) { blendClear(mg, tr.kind, u, tmp, haveLast ? keep : null, w, h); pic = mix; }
+            const keep = lastOf.get(q.dir)!; let pic: HTMLCanvasElement | null = any ? tmp : null; if (mixing) { blendClear(mg, tr, u, tmp, haveLast ? keep : null, w, h); pic = mix; }
             if (f === j.n - 1) { const z = keep.getContext('2d')!; z.clearRect(0, 0, w, h); if (any) z.drawImage(tmp, 0, 0); } await sink!.put(`${q.dir}/${q.dir.slice(3, -5)}_${no}.png`, pic ? await png(pic) : empty!);
           }
         }
