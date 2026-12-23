@@ -41,11 +41,12 @@ export const curLayer = (s = get()): Layer | undefined => s.sel.kind === 'layer'
 export const aspect = (s = get()) => ratio(s.project);
 const snap = (t: number) => Math.round(t * get().project.fps) / get().project.fps;
 
-// ---------- history: quick repeated edits to one thing (a slider drag) count as a single step
-let group = '', groupAt = 0, saveTimer = 0;
+// ---------- history: one drag is one step however long it takes, and so are quick repeated edits to one thing
+let group = '', groupAt = 0, saveTimer = 0, held = false, press = 0, groupPress = 0;
+globalThis.addEventListener?.('pointerdown', () => { held = true; press++; }, true); for (const n of ['pointerup', 'pointercancel']) globalThis.addEventListener?.(n, () => { held = false; }, true);
 export function edit(f: (p: Project) => void, tag = '') {
   const s = get(), next = produce(s.project, f); if (next === s.project) return;
-  const now = performance.now(), merge = tag && tag === group && now - groupAt < 900; group = tag; groupAt = now;
+  const now = performance.now(), merge = tag && tag === group && press === groupPress && (held || now - groupAt < 900); group = tag; groupAt = now; groupPress = press;
   set({ project: next, past: merge ? s.past : [...s.past.slice(-79), s.project], future: [] }); queueSave();
 }
 export const editScene = (f: (s: Scene) => void, tag = '') => { const id = get().sceneId; edit(p => f(p.scenes.find(x => x.id === id)!), tag); };
@@ -166,11 +167,11 @@ export function addMark() { const t = get().t; editScene(s => { const m = s.mark
 const running = new Map<string, AbortController>();
 const patch = (sid: string, lid: string, f: (l: RouteLayer, s: Scene) => void) => { const put = (p: Project) => produce(p, d => { const s = d.scenes.find(x => x.id === sid), l = s?.layers.find(x => x.id === lid) as RouteLayer | undefined; if (s && l?.legs) f(l, s); }); set(s => ({ project: put(s.project) })); queueSave(); };
 /** Looks for the roads that are still missing. It compares each part with what its line was made for, so only changed parts are asked again, and never because of playing, styling or exporting. */
-let held = false;
+let holding = false;
 /** While a stop is being dragged the search waits, so only its final place is looked up. */
-export const holdRoutes = (on: boolean) => { held = on; if (!on) ensureRoutes(); };
+export const holdRoutes = (on: boolean) => { holding = on; if (!on) ensureRoutes(); };
 export function ensureRoutes() {
-  if (held) return; const s = get(), alive = new Set<string>();
+  if (holding) return; const s = get(), alive = new Set<string>();
   for (const sc of s.project.scenes) for (const l of sc.layers) if (l.type === 'route' && l.legs) l.legs.forEach((g, i) => {
     if (g.src !== 'roads') return; const pts = legPoints(l, i), sig = signature(g.by, pts), key = `${l.id}/${i}/${sig}`; alive.add(key); if ((g.path && g.sig === sig) || (g.err && g.sig === sig) || running.has(key)) return;
     const ac = new AbortController(); running.set(key, ac); const tell = (x: LegState | null) => set(z => { const f = { ...z.finding }; if (x) f[`${l.id}/${i}`] = x; else delete f[`${l.id}/${i}`]; return { finding: f }; }); tell({ stage: 'Finding the way', f: 0 });

@@ -166,12 +166,14 @@ export class Stage {
 
   // ---------- frame-accurate rendering
   pending() { return this.streetIn && !this.streetLayers.length ? true : [...this.hl.values()].some(x => !x.ready) || !this.map.loaded() || !this.map.areTilesLoaded(); }
-  /** Draws the current moment and waits until every tile it needs has arrived. When all is ready the map is drawn once. */
-  async settle(timeout = 15000) {
-    const t0 = performance.now(), missing = () => [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
+  /** Draws the current moment and waits until every tile it needs has arrived. When all is ready the map is drawn once.
+      It gives up only after `quiet` ms of waiting without anything new. Time the computer spends drawing does not count, so a slow computer or connection still gets a whole picture. */
+  async settle(quiet = 15000, most = 300000) {
+    let idle = 0; const t0 = performance.now(), heard = (e: any) => { if (e.tile || e.type === 'error') idle = 0; }, off = () => { this.map.off('data', heard); this.map.off('error', heard); }; this.map.on('data', heard); this.map.on('error', heard);
+    const missing = () => [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
     for (;;) {
-      const before = missing(); this.map.redraw(); if (!before && !this.pending()) return true;
-      if (performance.now() - t0 > timeout) return false; if (this.pending()) await this.drained(60);
+      const before = missing(); this.map.redraw(); if (!before && !this.pending()) { off(); return true; }
+      if (idle > quiet || performance.now() - t0 > most) { off(); return false; } if (this.pending()) { const t = performance.now(); await this.drained(60); idle += Math.min(400, performance.now() - t); }
     }
   }
   /** Waits until the graphics card has finished what it was given, so slow machines never build up a queue. */

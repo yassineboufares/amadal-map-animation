@@ -56,7 +56,7 @@ interface LayerBase {
 export interface GeoShape { type: 'Polygon' | 'MultiPolygon' | 'LineString' | 'MultiLineString'; coordinates: any }
 export interface HighlightLayer extends LayerBase { type: 'highlight'; place: string; fill: number; line: number; glow: number; dim: number;
   /** Shape brought in from a file, or drawn by hand. */ geo?: GeoShape;
-  progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; fill2?: string; shadow?: number }
+  progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; shadow?: number }
 export type FontId = 'archivo' | 'wide' | 'caslon' | 'kufi';
 export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag' }
 export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target'; size: number; text: string; style: TextStyle }
