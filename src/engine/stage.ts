@@ -143,18 +143,20 @@ export class Stage {
   /** Hands changed pictures to the graphics card, once each. */
   private freshPatches() { for (const [id, e] of this.patches) { const src = this.map.getSource(`h-${id}-p`) as any; if (!e.p || !src) continue; if (!e.stale) { src._playing = false; continue; } if (src._playing && Object.keys(src.tiles).length) { e.stale = false; src._playing = false; } } }
   private order = ''; missing = new Set<string>();
-  private drop(id: string) { this.patches.delete(id); this.shapes.delete(id); for (const k of PIECES) if (this.map.getLayer(`h-${id}-${k}`)) this.map.removeLayer(`h-${id}-${k}`); for (const k of ['a', 'l', 'm', 'p']) if (this.map.getSource(`h-${id}-${k}`)) this.map.removeSource(`h-${id}-${k}`); }
+  private drop(id: string) { this.patches.delete(id); this.shapes.delete(id); for (const k of PIECES) if (this.map.getLayer(`h-${id}-${k}`)) this.map.removeLayer(`h-${id}-${k}`); for (const k of ['a', 'l', 'g', 'm', 'p']) if (this.map.getSource(`h-${id}-${k}`)) this.map.removeSource(`h-${id}-${k}`); }
   private addShape(id: string, f: Feature) {
     this.drop(id); this.shapes.set(id, f); this.order = ''; const m = this.map, g = f.geometry, ps = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [], ls = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : ps.flat();
     const src = (k: string, geometry: any, x = {}) => m.addSource(`h-${id}-${k}`, { type: 'geojson', tolerance: .15, data: { type: 'Feature', properties: {}, geometry }, ...x });
     src('a', ps.length ? { type: 'MultiPolygon', coordinates: ps } : { type: 'MultiPolygon', coordinates: [] }); src('l', { type: 'MultiLineString', coordinates: ls }, { lineMetrics: true });
+    // the wide soft lines follow a simpler outline: on bends shorter than the line is wide, a blurred line grows thorns
+    src('g', { type: 'MultiLineString', coordinates: ls }, { lineMetrics: true, tolerance: 3 });
     src('m', { type: 'Polygon', coordinates: ps.length ? [[[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]], ...ps.map(p => p[0])] : [] });
     const line = { layout: { 'line-join': 'round', 'line-cap': 'round' } as const }, hid = { visibility: 'none' } as const;
     m.addLayer({ id: `h-${id}-dim`, type: 'fill', source: `h-${id}-m`, layout: hid, paint: { 'fill-color': '#050b14', 'fill-opacity': 0, 'fill-antialias': false } }, 'g:clouds');
-    m.addLayer({ id: `h-${id}-shadow`, type: 'line', source: `h-${id}-l`, layout: { ...line.layout, ...hid }, paint: { 'line-color': '#02060c', 'line-translate': [7, 11], 'line-blur': 12, 'line-width': 16 } }, 'g:clouds');
+    m.addLayer({ id: `h-${id}-shadow`, type: 'line', source: `h-${id}-g`, layout: { ...line.layout, ...hid }, paint: { 'line-color': '#02060c', 'line-translate': [7, 11], 'line-blur': 12, 'line-width': 16 } }, 'g:clouds');
     m.addLayer({ id: `h-${id}-fill`, type: 'fill', source: `h-${id}-a`, layout: hid, paint: { 'fill-opacity': 0, 'fill-antialias': false } }, 'g:clouds');
     m.addLayer({ id: `h-${id}-solid`, type: 'fill-extrusion', source: `h-${id}-a`, layout: hid, paint: { 'fill-extrusion-vertical-gradient': true } }, 'g:clouds');
-    m.addLayer({ id: `h-${id}-glow`, type: 'line', source: `h-${id}-l`, layout: { ...line.layout, ...hid }, paint: { 'line-opacity': 0 } }, 'g:clouds');
+    m.addLayer({ id: `h-${id}-glow`, type: 'line', source: `h-${id}-g`, layout: { 'line-join': 'miter', 'line-cap': 'butt', ...hid }, paint: { 'line-opacity': 0 } }, 'g:clouds');
     m.addLayer({ id: `h-${id}-line`, type: 'line', source: `h-${id}-l`, layout: { ...line.layout, ...hid }, paint: { 'line-opacity': 0 } }, 'g:clouds');
   }
   private paintShape(l: HighlightLayer, p: ReturnType<typeof phase>) {
