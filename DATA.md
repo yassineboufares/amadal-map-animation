@@ -24,3 +24,7 @@ The public OpenStreetMap tile server is not used, because its [rules](https://op
 - `region_pack.py`, `region_tiles.py`, `region_elevation.py`: a sharp region. Add its name to `REGIONS` in `src/engine/pack.ts`
 
 Paths at the top of the scripts point at downloaded source files. Borders under dispute have three settings under Whole film in the scene panel. The default draws them as controlled today.
+
+## Sound in exported films
+
+Where a browser has no AAC encoder of its own, `@mediabunny/aac-encoder` (Mozilla Public License 2.0, source at https://github.com/Vanilagy/mediabunny) is loaded when an export with sound starts. It is used unchanged.

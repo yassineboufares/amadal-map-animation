@@ -45,6 +45,7 @@ export function draw(c: DrawCtx, layers: Layer[]) {
   const { g, w, h } = c, S = h / 1080, m = Math.min(w, h) / 1080 / S, P = (c.flat ? flatProjector : projector)(c.cam, c.ground);   // m keeps type a steady size in tall frames
   g.save(); g.translate(w / 2, h / 2); g.scale(S, S); g.lineCap = g.lineJoin = 'round';
   const now = visible(layers).filter(l => (!c.only || c.only(l)) && c.t >= l.start - 1e-6 && c.t < l.start + l.dur).map(l => resolve(l, c.t)).reverse();   // the top row of the timeline is drawn last
+  const told = new Set(now.filter(l => l.type === 'label' && l.lead && phase(l, c.t).on).map(l => (l as any).text.trim().toLowerCase())); now.forEach((l, i) => { if (l.type === 'label' && era.year !== null && l.text.includes('{year}')) now[i] = { ...l, text: l.text.replaceAll('{year}', String(era.year)) }; else if (told.size && l.type === 'marker' && told.has(l.text.trim().toLowerCase())) now[i] = { ...l, text: '' }; else if (told.size && l.type === 'route' && l.stops && l.pts.some(p => told.has(p.name.trim().toLowerCase()))) now[i] = { ...l, pts: l.pts.map(p => told.has(p.name.trim().toLowerCase()) ? { ...p, name: '' } : p) }; });
   if (c.look?.deco) sheetUnder(g, c.cam, P, w / S, 1080, c.look); areas(c, P, now, S);
   if (c.look?.deco) sheetOver(g, c.cam, w / S, 1080, c.look);
   for (const l of now) if (l.type === 'route') route(c, P, l, phase(l, c.t), m);
@@ -68,7 +69,6 @@ export function draw(c: DrawCtx, layers: Layer[]) {
           text(g, l.text, '', l.style, l.inAnim === 'none' ? 1 : k, 'rise', c.lightMap, gap + (l.inAnim === 'none' ? 0 : ((1 - k) ** 2) * -10), l.shape === 'pin' ? -l.size * 1.05 : 0, 'left', c.lightMap && l.style.look === 'plain' ? '#33230f' : '#ffffff', z); }
       }
     } else if (l.type === 'label') {
-      if (era.year !== null && l.text.includes('{year}')) l.text = l.text.replaceAll('{year}', String(era.year));
       const third = z?.extra.find(e => e.f.k === 'third'), call = z?.extra.find(e => e.f.k === 'callout'), way = z?.extra.find(e => TYPE.has(e.f.k) && e.f.k !== 'count' && e.f.k !== 'gleam') ?? z?.extra.find(e => TYPE.has(e.f.k)), num = way && way.f.k !== 'count' ? z?.extra.find(e => e.f.k === 'count') : undefined, lie = z?.extra.find(e => e.f.k === 'surface'); g.scale(p.s, p.s); if (lie) lay(c, P, g, l, lie.f, S * m); if (num) l.text = counted(l.text, num.f, num.u);
       if (third) lower(g, l.text, l.sub, l.style, third.f, third.u, l.color, c.lightMap); else if (call) callout(g, call.f, call.u, l.text, l.sub, l.style, l.color, c.lightMap);
       else if (way) typed(g, { str: l.text, sub: l.sub, st: l.style, color: l.color, accent: way.f.color ?? '#F5C542' }, setter(l.style, l.color, c.lightMap), way.f, way.u, way.x ?? 1, way.f.side === 'loop' ? way.n : null, c.t);

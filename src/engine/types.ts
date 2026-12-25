@@ -81,7 +81,7 @@ export interface HighlightLayer extends LayerBase { type: 'highlight'; place: st
 export type FontId = 'archivo' | 'wide' | 'caslon' | 'kufi';
 export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag'; /** A font installed on this computer, by name. */ family?: string }
 export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target' | 'ink' | 'kasbah' | 'rose' | 'seal'; size: number; text: string; style: TextStyle }
-export interface LabelLayer extends LayerBase { type: 'label'; lng: number; lat: number; text: string; sub: string; style: TextStyle }
+export interface LabelLayer extends LayerBase { type: 'label'; lng: number; lat: number; text: string; sub: string; /** While it shows, the same name on a point or a stop steps back. */ lead?: boolean; style: TextStyle }
 export type Transport = 'plane' | 'car' | 'bus' | 'moto' | 'bike' | 'walk' | 'train' | 'ship';
 export type Head = 'none' | 'dot' | 'boat' | 'icon' | 'paper' | 'camel' | 'sail' | Transport;
 export type Dash = 'solid' | 'dashed' | 'dotted';

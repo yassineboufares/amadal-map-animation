@@ -234,20 +234,20 @@ const plainText = (l: any) => { l.style.look = 'plain'; };
 const line3 = (l: any) => { l.line = Math.max(3.5, l.line); l.fill = Math.min(l.fill, .12); l.dim = 0; }, full = (l: any) => { l.fill = Math.max(.5, l.fill); }, calm = (l: any) => { l.dim = 0; l.fill = Math.min(l.fill, .08); l.glow = Math.min(l.glow, .3); l.line = Math.min(l.line, 2.5); };
 const air = (l: any) => { lines(l, { dash: 'solid', trail: 0, height: .55, glow: .6 }); l.ghost = false; plane(l); }, still = (l: any) => { land(l); lines(l, { dash: 'solid', trail: 0, glow: .3 }); l.ghost = false; }, old = (l: any) => { lines(l, { color: '#5a2a16', glow: 0, trail: 0, width: 5, height: 0 }); l.ghost = false; oldName(l); }, oldName = (l: any) => { l.style = { ...l.style, font: /[\u0600-\u06ff]/.test(l.text ?? '') ? 'kufi' : 'caslon', look: 'plain', caps: false, tracking: .02 }; };
 export const PRESETS: Preset[] = [
-  P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
-  P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
-  P('route', 'r-takeoff', 'Takeoff and landing', 'Climbs, cruises level and comes down again', () => [F('takeoff'), F('landing'), F('shadowline', { power: .8 })], l => { lines(l, { height: .5, trail: 0 }); plane(l); }, ['air']),
-  P('route', 'r-ramp', 'Cinematic speed ramp', 'Slow, then very fast, then slow', () => [F('ramp')]),
+  P('flight', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
+  P('flight', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
+  P('flight', 'r-takeoff', 'Takeoff and landing', 'Climbs, cruises level and comes down again', () => [F('takeoff'), F('landing'), F('shadowline', { power: .8 })], l => { lines(l, { height: .5, trail: 0 }); plane(l); }, ['air']),
+  P('flight', 'r-ramp', 'Cinematic speed ramp', 'Slow, then very fast, then slow', () => [F('ramp')]),
   P('route', 'r-glow', 'Glowing trail', 'The line shines and breathes with light', () => [F('glowtrail')], l => lines(l, { glow: 1.6, dash: 'solid', trail: 0 })),
   P('route', 'r-fade', 'Fading trail', 'The line melts away behind the traveller', () => [F('fadetrail')], l => { l.ghost = false; }),
   P('route', 'r-dash', 'Animated dashes', 'Dashes keep flowing in the direction of travel', () => [F('march')], l => lines(l, { glow: .3 })),
   P('route', 'r-double', 'Double line', 'Two thin rails side by side', () => [F('double')], l => lines(l, { width: 4, glow: .3, dash: 'solid' })),
   P('route', 'r-pulse', 'Travelling pulse', 'Points of light run along the finished line', () => [F('lights')], l => lines(l, { glow: .5, dash: 'solid' })),
-  P('route', 'r-paper', 'Paper plane', 'A folded plane sways over a dotted line', () => [F('sway'), F('bank', { power: 1.4 })], l => { lines(l, { dash: 'dotted', width: 5, glow: 0, height: .5 }); heads(l, 'paper'); l.ghost = false; }, ['air']),
-  P('route', 'r-elastic', 'Elastic departure', 'Pulls back, then springs away', () => [F('springoff')]),
+  P('flight', 'r-paper', 'Paper plane', 'A folded plane sways over a dotted line', () => [F('sway'), F('bank', { power: 1.4 })], l => { lines(l, { dash: 'dotted', width: 5, glow: 0, height: .5 }); heads(l, 'paper'); l.ghost = false; }, ['air']),
+  P('flight', 'r-elastic', 'Elastic departure', 'Pulls back, then springs away', () => [F('springoff')]),
   P('route', 'r-comet', 'Comet trail', 'A bright head with a tapering tail and sparks', () => [F('comet')], l => { lines(l, { glow: 0 }); heads(l, 'dot'); l.ghost = false; }),
   P('route', 'r-draw', 'Progressive draw', 'Only the line, led by a point of light', () => [F('tip')], l => { lines(l, { dash: 'solid', trail: 0 }); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); l.ghost = false; }),
-  P('route', 'r-radar', 'Radar departure and arrival', 'A radar ring opens at both ends', () => [F('radarA'), F('radarB')]),
+  P('flight', 'r-radar', 'Radar departure and arrival', 'A radar ring opens at both ends', () => [F('radarA'), F('radarB')]),
   P('route', 'r-doc', 'Minimal documentary', 'A hairline and a small dot, nothing else', () => [F('fade', { dur: .6 })], l => { lines(l, { width: 2, glow: 0, dash: 'solid', height: .18, color: '#FFFFFF', trail: 0 }); heads(l, 'dot'); l.headScale = .45; l.ghost = false; if (l.style) l.style.look = 'plain'; }),
 
   P('flight', 'w-contrail', 'Vapour trails', 'Two white trails spread and fade behind the engines', () => [F('contrail'), F('bank')], l => { air(l); lines(l, { glow: 0, height: .4 }); }, ['air']),
