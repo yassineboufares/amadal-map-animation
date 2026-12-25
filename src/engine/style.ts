@@ -1,6 +1,7 @@
 import type { StyleSpecification, LayerSpecification, SourceSpecification } from 'maplibre-gl';
 import type { Region } from './pack';
 import { world } from './places';
+import { deco } from './paper';
 import type { Grade, Labels, Look, MapColor, StyleId } from './types';
 
 export const STYLES: { id: StyleId; name: string; note: string; online?: boolean }[] = [
@@ -11,6 +12,7 @@ export const STYLES: { id: StyleId; name: string; note: string; online?: boolean
   { id: 'topographic', name: 'Topographic', note: 'Height colours and contours' },
   { id: 'street', name: 'Street', note: 'Roads and names, needs internet', online: true },
   { id: 'political', name: 'Political', note: 'Every country in its own colour' },
+  { id: 'paper', name: 'Paper', note: 'Ink on parchment, coast lines and drawn mountains' },
   { id: 'brand', name: 'Your colours', note: 'Pick each colour yourself' },
 ];
 export const GRADE: Grade = { brightness: 1, contrast: 1, saturation: 1, sepia: 0 };
@@ -26,12 +28,18 @@ export const PRESETS: { id: string; name: string; note: string; look: Partial<Lo
   { id: 'political', name: 'Political map', note: 'Every country in its own colour', look: { style: 'political', borders: .9, relief: .6, labels: { country: true, city: false, road: false, size: 1.1 } } },
   { id: 'minimal', name: 'Minimal white', note: 'Quiet paper map', look: { style: 'minimal', borders: .5, relief: .8 } },
   { id: 'dark', name: 'Minimal dark', note: 'Navy land with city lights', look: { style: 'dark', borders: .35 } },
+  { id: 'historical', name: 'Historical atlas', note: 'Flat parchment, ink coast and drawn mountains', look: { style: 'paper', flat: true, colors: { land: '#ecdcb4', sea: '#cdbd93', water: '#8a6a45', border: '#7a5533' }, deco: deco(), borders: 0, relief: 0, clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: 0 } },
+  { id: 'manuscript', name: 'Arabic manuscript', note: 'Warm vellum, red and blue ink, leaf border', look: { style: 'paper', flat: true, colors: { land: '#f1e2bd', sea: '#9db7b2', water: '#2f6f86', border: '#a33b23' }, deco: deco({ frame: 'manuscript', ink: '#2d2417', accent: '#a5321d', grain: .75 }), borders: 0, relief: 0, clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: 0 } },
+  { id: 'zellige', name: 'Moroccan zellige', note: 'Cream map inside a frame of star tiles', look: { style: 'paper', flat: true, colors: { land: '#f4ead2', sea: '#2b7a78', water: '#1f6b63', border: '#9c3d22' }, deco: deco({ frame: 'zellige', ink: '#173f45', accent: '#b5452c', grain: .35, hills: .8 }), borders: 0, relief: 0, clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: 0 } },
+  { id: 'atlas', name: 'Vintage atlas', note: 'Tinted countries on old school paper', look: { style: 'political', flat: true, borders: .8, relief: 0, grade: { brightness: 1, contrast: .94, saturation: .62, sepia: .38 }, deco: deco({ hills: 0, dunes: 0, compass: false, grain: .5, ink: '#5a4632' }), labels: { country: true, city: false, road: false, size: 1.05 }, clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: 0 } },
+  { id: 'military', name: 'Military chart', note: 'Muted green heights, contours and a grid', look: { style: 'topographic', flat: true, borders: .7, relief: 0, grade: { brightness: .8, contrast: 1.12, saturation: .42, sepia: .3 }, deco: deco({ hills: 0, dunes: 0, compass: true, grain: .3, ink: '#20271c', accent: '#8f2c1d', frame: 'atlas' }), clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: 0 } },
+  { id: 'physical', name: 'Physical map', note: 'Natural colours, lying flat', look: { style: 'terrain', flat: true, borders: .3, relief: 0, clouds: 0, atmosphere: 0, stars: false, sun: false, vignette: .1 } },
   { id: 'vintage', name: 'Vintage documentary', note: 'Faded paper and ink', look: { style: 'terrain', borders: .75, grade: { brightness: 1.05, contrast: .92, saturation: .5, sepia: .6 }, vignette: .55, clouds: 0 } },
   { id: 'night', name: 'Night Earth', note: 'City lights in the dark', look: { style: 'dark', borders: .12, grade: { brightness: .8, contrast: 1.3, saturation: 1.15, sepia: 0 }, atmosphere: 1.2, clouds: 0, vignette: .4 } },
   { id: 'mono', name: 'Monochrome', note: 'Black and white imagery', look: { style: 'satellite', borders: .3, grade: { brightness: 1.02, contrast: 1.18, saturation: 0, sepia: 0 } } },
   { id: 'brand', name: 'Your colours', note: 'Pick each colour yourself', look: { style: 'brand', borders: .6, relief: .8, roads: .7, colors: { ...COLORS }, labels: { country: true, city: true, road: false, size: 1 } } },
 ];
-export const withPreset = (l: Look, id: string): Look => { const p = PRESETS.find(x => x.id === id)!; return { ...l, grade: undefined, colors: undefined, labels: undefined, roads: undefined, vignette: .25, relief: 1.4, ...structuredClone(p.look), preset: id }; };
+export const withPreset = (l: Look, id: string): Look => { const p = PRESETS.find(x => x.id === id)!; return { ...l, grade: undefined, colors: undefined, labels: undefined, roads: undefined, flat: undefined, deco: undefined, ...(l.flat ? { atmosphere: 1, stars: true, sun: true } : {}), vignette: .25, relief: 1.4, ...structuredClone(p.look), preset: id }; };
 export const gradeCss = (g?: Grade) => !g ? 'none' : `brightness(${g.brightness}) contrast(${g.contrast}) saturate(${g.saturation}) sepia(${g.sepia})`;
 /** Scales the sizes inside a style value, whatever way it is written. */
 export function scaled(v: any, k: number): any {
@@ -49,7 +57,7 @@ export function buildStyle(regions: Region[]): StyleSpecification {
     { id: 'g:base', type: 'background', paint: { 'background-color': '#0b1624' } },
     { id: 'satellite:pack', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 0, 'raster-contrast': .06, 'raster-saturation': .08 } },
     ...regions.map(r => ({ id: `satellite:region-${r.name}`, type: 'raster', source: `region-${r.name}`, minzoom: 5, paint: { 'raster-fade-duration': 0, 'raster-contrast': .06, 'raster-saturation': .08, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0, 6.2, 1] } }) as LayerSpecification),
-    { id: 'satellite:hd', type: 'raster', source: 'hd', minzoom: 4, paint: { 'raster-fade-duration': 0, 'raster-contrast': 0, 'raster-saturation': -.05, 'raster-brightness-max': .86, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 4.4, 0, HD_ZOOM, 1] } },
+    { id: 'satellite:hd', type: 'raster', source: 'hd', minzoom: 4, paint: { 'raster-fade-duration': 0, 'raster-contrast': 0, 'raster-saturation': -.05, 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 4.4, 0, HD_ZOOM, 1] } },
     { id: 'terrain:pack', type: 'raster', source: 'ter', paint: { 'raster-fade-duration': 0, 'raster-saturation': .12, 'raster-contrast': .08 } },
     { id: 'terrain:shade', type: 'hillshade', source: 'dem', minzoom: 5, paint: { 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 5, 0, 7.5, .45], 'hillshade-shadow-color': '#4a3f36', 'hillshade-highlight-color': '#fff8e8', 'hillshade-accent-color': '#6b5a48' } },
     { id: 'dark:land', type: 'fill', source: 'land', paint: { 'fill-color': '#1a2d45', 'fill-antialias': false } },
@@ -69,6 +77,13 @@ export function buildStyle(regions: Region[]): StyleSpecification {
     { id: 'political:land', type: 'fill', source: 'land', paint: { 'fill-color': ['match', ['get', 'c'], 0, '#f2d9a0', 1, '#e8b7a0', 2, '#bcd3a6', 3, '#d6c1dd', 4, '#f0c9b8', 5, '#a9cfc8', '#e6dcc0'], 'fill-antialias': false } },
     { id: 'political:shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .18, 'hillshade-shadow-color': '#7d7466', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#b3a994' } },
     { id: 'political:lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': '#b9d3e0' } },
+    { id: 'paper:sea', type: 'background', paint: { 'background-color': '#cdbd93' } },
+    { id: 'paper:waves', type: 'raster', source: 'waves', paint: { 'raster-fade-duration': 0, 'raster-opacity': .85 } },
+    { id: 'paper:land', type: 'fill', source: 'land', paint: { 'fill-color': '#ecdcb4', 'fill-antialias': false } },
+    { id: 'paper:shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .26, 'hillshade-shadow-color': '#8a6236', 'hillshade-highlight-color': '#fff6dc', 'hillshade-accent-color': '#b48a55' } },
+    { id: 'paper:lakes', type: 'fill', source: 'lakes', paint: { 'fill-color': '#cdbd93', 'fill-outline-color': '#7a5533' } },
+    { id: 'paper:rivers', type: 'line', source: 'rivers', paint: { 'line-color': '#8a6a45', 'line-width': 1.5, 'line-opacity': .7 } },
+    { id: 'paper:coast', type: 'line', source: 'lines', filter: ['==', ['get', 'kind'], 'coast'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#4a3220', 'line-width': 2.2 } },
     { id: 'brand:sea', type: 'background', paint: { 'background-color': COLORS.sea } },
     { id: 'brand:land', type: 'fill', source: 'land', paint: { 'fill-color': COLORS.land, 'fill-antialias': false } },
     { id: 'brand:shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': .3, 'hillshade-shadow-color': 'rgba(0,0,0,.6)', 'hillshade-highlight-color': 'rgba(255,255,255,.35)', 'hillshade-accent-color': 'rgba(0,0,0,.2)' } },
@@ -87,12 +102,13 @@ export function buildStyle(regions: Region[]): StyleSpecification {
       hd: { type: 'raster', tiles: ['hd://{z}/{x}/{y}'], tileSize: 256, maxzoom: 14 },
       dem: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], tileSize: 256, maxzoom: 12, encoding: 'terrarium' },
       relief: { type: 'raster-dem', tiles: ['dem://{z}/{x}/{y}'], tileSize: 256, maxzoom: 12, encoding: 'terrarium' },
+      waves: { type: 'raster', tiles: ['waves://{z}/{x}/{y}'], tileSize: 512, maxzoom: 9 },
       contour: { type: 'raster', tiles: ['contour://{z}/{x}/{y}'], tileSize: 512, maxzoom: 12 },
       land: geo(w.land), lines: geo(w.lines), lakes: geo(w.water!.lakes), rivers: geo(w.water!.rivers), empty,
     },
   };
 }
-export const BORDER_COLOR: Record<StyleId, string> = { satellite: '#ffffff', terrain: '#5b4a3c', dark: '#6fa8cf', minimal: '#8b98a2', topographic: '#4d3b2c', street: '#7a6a8a', political: '#7d6f5e', brand: COLORS.border };
+export const BORDER_COLOR: Record<StyleId, string> = { satellite: '#ffffff', terrain: '#5b4a3c', dark: '#6fa8cf', minimal: '#8b98a2', topographic: '#4d3b2c', street: '#7a6a8a', political: '#7d6f5e', paper: '#7a5533', brand: COLORS.border };
 
 /** Credit lines for what a scene actually shows. */
 export function credits(looks: Look[], hd: boolean, extra: { regions: boolean; roads?: boolean }) {

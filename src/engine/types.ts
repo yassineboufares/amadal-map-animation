@@ -32,7 +32,7 @@ export interface CameraTracks {
 export const channels = (c: CameraTracks): Channel[] => [...(c.lng && c.lat ? ['lng', 'lat'] as Channel[] : ['pos'] as Channel[]), 'zoom', 'bearing', 'pitch', 'roll', 'fov'];
 export interface Cam { lng: number; lat: number; zoom: number; bearing: number; pitch: number; roll: number; fov: number }
 
-export type StyleId = 'satellite' | 'terrain' | 'dark' | 'minimal' | 'topographic' | 'street' | 'political' | 'brand';
+export type StyleId = 'satellite' | 'terrain' | 'dark' | 'minimal' | 'topographic' | 'street' | 'political' | 'brand' | 'paper';
 export interface Grade { brightness: number; contrast: number; saturation: number; sepia: number }
 export type MapColor = 'land' | 'sea' | 'water' | 'border' | 'road' | 'building' | 'label';
 export interface Labels { country: boolean; city: boolean; road: boolean; size: number }
@@ -40,7 +40,7 @@ export interface Look {
   /** Which ready-made style this came from, for the picker. */
   preset?: string; grade?: Grade; colors?: Partial<Record<MapColor, string>>; labels?: Labels; roads?: number;
   style: StyleId; borders: number; relief: number; clouds: number; atmosphere: number;
-  stars: boolean; sun: boolean; vignette: number; buildings: boolean;
+  stars: boolean; sun: boolean; /** The Earth as a ball, or as a sheet lying flat. Left out, it is a ball. */ flat?: boolean; /** What an illustrator adds to a paper map. */ deco?: import('./paper').Deco; vignette: number; buildings: boolean;
 }
 
 // ---------- movements and effects: small descriptions, worked out live, so they stay editable

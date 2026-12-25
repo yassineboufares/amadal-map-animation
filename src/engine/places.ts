@@ -22,6 +22,9 @@ export function loadPlaces() {
   });
 }
 export const place = (id: string) => byId.get(id);
+let south = false;
+/** Tells the search and the framing which Morocco the film shows. As one country it reaches from Tangier to Lagouira, and its name stands in the middle of the whole shape. */
+export function followBoundary(b: Boundary) { const m = byId.get('MAR'); if (!m) return; const whole = b === 'mar'; if (whole === south) return; south = whole; Object.assign(m, whole ? { bbox: [-17.1, 20.77, -1.032, 35.927], lng: -9.1, lat: 28.75 } : { bbox: [-17.014, 21.42, -1.032, 35.927], lng: -7.187, lat: 31.651 }); }
 const FILLER = /^(show|highlight|zoom( in)?( to)?|fly( to)?|go( to)?|find|map( of)?|the|to|in|city of|country of)\s+/;
 const BOOST: Record<PlaceType, number> = { country: 40, city: 18, region: 8, land: 10, range: 12, sea: 12, peak: 4, continent: 60, province: 6, river: 22, lake: 6 };
 export function search(q: string, types?: PlaceType[], limit = 8): Place[] {
@@ -29,7 +32,7 @@ export function search(q: string, types?: PlaceType[], limit = 8): Place[] {
   if (!s) return [];
   const words = s.split(' '), out: { p: Place; r: number }[] = [];
   for (const { p, keys } of index) {
-    if (types && !types.includes(p.type)) continue;
+    if (types && !types.includes(p.type) || south && p.id === 'SAH') continue;
     let r = 0;
     for (const k of keys) {
       let v = 0;

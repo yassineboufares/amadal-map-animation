@@ -105,6 +105,11 @@ export function fitZoom(b: number[], aspect: number, fill = .62) {
 }
 
 export interface Projector { (lng: number, lat: number, h?: number): { x: number; y: number; vis: number; k: number } | null }
+/** The same for a map that lies flat: Mercator, seen by the same lens from the same height. */
+export function flatProjector(c: Cam, ground: number): Projector {
+  const W = 512 * 2 ** c.zoom * Math.cos(c.lat * DEG), d = camDist(c.fov), my = (la: number) => Math.log(Math.tan(Math.PI / 4 + clamp(la, -85.05, 85.05) * DEG / 2)) / (2 * Math.PI), y0 = my(c.lat), up = W / (2 * Math.PI * RE * Math.cos(c.lat * DEG)), sb = Math.sin(c.bearing * DEG), cb = Math.cos(c.bearing * DEG), st = Math.sin(c.pitch * DEG), ct = Math.cos(c.pitch * DEG), sr = Math.sin(c.roll * DEG), cr = Math.cos(c.roll * DEG);
+  return (lng, lat, h = 0) => { const x = wrap(lng - c.lng) / 360 * W, y = (my(lat) - y0) * W, z = (h - ground) * up, X = x * cb - y * sb, Y = x * sb + y * cb, sy = Y * ct + z * st, depth = d - (z * ct - Y * st); if (depth < d * .02) return null; const k = d / depth, a = X * k, b = -sy * k; return { x: a * cr + b * sr, y: -a * sr + b * cr, vis: 1, k }; };
+}
 /** Projects a place to frame pixels, relative to the frame centre at 1080 height. */
 export function projector(c: Cam, ground: number): Projector {
   const R = radiusPx(c.zoom), d = camDist(c.fov), U = vec(c.lng, c.lat), sl = Math.sin(c.lng * DEG), cl = Math.cos(c.lng * DEG), sp = Math.sin(c.lat * DEG), cp = Math.cos(c.lat * DEG);

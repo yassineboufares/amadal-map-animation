@@ -4,13 +4,14 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature } from 'geojson';
 import { Air } from './atmosphere';
 import { DEG, sceneCam, wrap } from './camera';
+import { deco } from './paper';
 import { area } from './fx';
 import { Patch } from './patch';
 import { draw, imagesReady, phase, vignette, visible, type DrawCtx } from './overlay';
 import { resolve } from './props';
 import { registerImagery } from './imagery';
 import { groundAt, loadGround, loadRegions, net, registerPack } from './pack';
-import { loadPlaces, loadWorld, regionsOf, shape } from './places';
+import { followBoundary, loadPlaces, loadWorld, regionsOf, shape, world } from './places';
 import { BORDER_COLOR, COLORS, LABELS, buildStyle, gradeCss, scaled, withPreset } from './style';
 import type { Boundary, Cam, HighlightLayer, Layer, LngLat, Look, Project, Scene } from './types';
 import { clamp } from './types';
@@ -38,7 +39,7 @@ export class Stage {
   init(w: number, h: number) {
     return this.ready ??= (async () => {
       await bootWorld(); const regions = await loadRegions(); this.size(w, h);
-      const m = this.map = new ml.Map({ container: this.mapBox, style: buildStyle(regions), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: this.k, maxPitch: 85, minZoom: -2, maxZoom: 20, renderWorldCopies: false, centerClampedToGround: false, trackResize: false, maxCanvasSize: [16384, 16384], canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' }, maxTileCacheZoomLevels: 6 } as ml.MapOptions);
+      const m = this.map = new ml.Map({ container: this.mapBox, style: buildStyle(regions), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: this.k, maxPitch: 85, minZoom: -2, maxZoom: 20, renderWorldCopies: false, centerClampedToGround: false, trackResize: false, maxCanvasSize: [16384, 16384], canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' }, maxTileCacheZoomLevels: 6, transformConstrain: (center: any, zoom: any) => ({ center, zoom }) } as ml.MapOptions);
       m.on('error', e => { const s = String((e as any).error?.message || e); const at = (e as any).sourceId as string | undefined, tl = (e as any).tile?.tileID?.canonical;
         if (this.strict && at && tl && (at === 'hd' || at.startsWith('st-'))) { this.lost.set(`${at}/${tl.z}/${tl.x}/${tl.y}`, { at, x: tl.x, y: tl.y, z: tl.z }); this.lostHost = /https?:\/\/([^/\s]+)|([a-z.]+\.[a-z]+) answered/.exec(s)?.slice(1).find(Boolean) ?? (at === 'hd' ? 'tiles.maps.eox.at' : 'tiles.openfreemap.org'); return; }
         if ((e as any).sourceId === 'hd' && ++this.hdFails > 5 && !this.hdOk) { net.hd = false; this.styleKey = ''; net.listeners.forEach(f => f()); this.refresh(); } if (this.errors.size < 40) this.errors.add(s); });
@@ -65,7 +66,7 @@ export class Stage {
   areaAt(x: number, y: number): string | null { const f = this.map.queryRenderedFeatures([x + this.w / this.k / 2 + this.bleed, y + 540 + this.bleed]).find(f => /^h-.*-(fill|line)$/.test(f.layer.id)); return f ? f.layer.id.replace(/^h-|-(fill|line)$/g, '') : null; }
   /** Shows one moment of one scene. `cam` overrides the timeline while the user is framing a shot. */
   show(project: Project, scene: Scene, prev: Scene | undefined, t: number, cam?: Cam | null) {
-    if (!this.map?.style) return;
+    if (!this.map?.style) return; followBoundary(project.boundary);
     const c = cam ?? sceneCam(scene, prev, t), look = lookAt(scene, t), soft = blurAt(scene, t), grade = gradeCss(look.grade), css = soft > .05 ? (grade === 'none' ? '' : grade + ' ') + `blur(${soft.toFixed(2)}px)` : grade; this.css = css; const ex = this.style(project, look, c); this.prev = prev;
     this.cur = { project, scene, t, look, css, cam: c, ground: groundAt(c.lng, c.lat) * ex * smooth(6.5, 9, c.zoom) };
     this.highlights(scene.layers, project.boundary, t); this.syncAir(); this.pose(); this.map.triggerRepaint();
@@ -77,9 +78,9 @@ export class Stage {
   }
   private hdFails = 0; private hdOk = false; private prev: Scene | undefined;
   refresh() { if (this.cur) { const { project, scene, t, cam } = this.cur; this.show(project, scene, this.prev, t, cam); } }
-  private exag = -1; private css = 'none';
+  private flat = false; private exag = -1; private css = 'none';
   private style(p: Project, l: Look, c: Cam) {
-    const m = this.map, clear = !!this.pass.clear, key = [l.style, p.hd, p.boundary, l.borders > 0, l.buildings, clear, (l.roads ?? 0) > 0, JSON.stringify([l.colors, l.labels])].join('|');
+    const m = this.map, clear = !!this.pass.clear; if (!!l.flat !== this.flat) { this.flat = !!l.flat; m.setProjection({ type: this.flat ? 'mercator' : 'globe' }); } const key = [l.style, p.hd, p.boundary, l.borders > 0, l.buildings, clear, (l.roads ?? 0) > 0, JSON.stringify([l.colors, l.labels, l.deco?.ink])].join('|');
     if (key !== this.styleKey) {
       this.styleKey = key; const C = l.colors ?? {};
       for (const y of m.getStyle().layers) {
@@ -91,7 +92,7 @@ export class Stage {
       const named = l.labels ?? (l.style === 'street' ? LABELS : null), live = l.style === 'street' || l.buildings || !!named || (l.roads ?? 0) > 0; if (live && !clear) this.street(l);
       for (const s of this.streetLayers) {
         const full = l.style === 'street', k = s.kind; let on = k === 'country' || k === 'city' || k === 'roadname' ? !!named?.[k === 'roadname' ? 'road' : k] : k === 'poi' ? full && !!named?.city : k === '3d' ? l.buildings : k === 'road' ? full || (l.roads ?? 0) > 0 : k === 'building' ? full || l.style === 'brand' : k === 'edge' ? false : full;
-        if (clear) on = false; m.setLayoutProperty(s.id, 'visibility', on ? s.vis as 'visible' : 'none'); if (!on) continue;
+        if (clear) on = false; if (k === 'country') m.setPaintProperty(s.id, 'text-opacity', p.boundary === 'mar' ? ['case', ['in', ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name'], ''], ['literal', ['Western Sahara', 'Sahrawi Arab Democratic Republic']]], 0, 1] : 1); m.setLayoutProperty(s.id, 'visibility', on ? s.vis as 'visible' : 'none'); if (!on) continue;
         const put = (n: string, v: any) => { if (v !== undefined) m.setPaintProperty(s.id, n as any, v); }, over = (n: string, v?: string) => put(n, v ?? s.paint[n]);
         if (k === 'road' && s.type === 'line') over('line-color', C.road && !s.id.includes('casing') ? C.road : C.road ? mixHex(C.road, C.land ?? '#101b2a', .55) : undefined);
         if (k === 'building') { over('fill-color', C.building); over('fill-outline-color', C.building); } if (k === '3d') over('fill-extrusion-color', C.building);
@@ -100,10 +101,12 @@ export class Stage {
       }
       const kinds = ['border', ...(p.boundary === 'defacto' ? ['defacto'] : p.boundary === 'un' ? ['un'] : [])], col = C.border ?? BORDER_COLOR[l.style];
       m.setFilter('b:line', ['in', ['get', 'kind'], ['literal', kinds]]); m.setPaintProperty('b:line', 'line-color', col); m.setPaintProperty('b:coast', 'line-color', col);
+      m.setPaintProperty('political:land', 'fill-color', politicalFill(p.boundary));
+      if (l.style === 'paper') { const land = C.land ?? '#ecdcb4', sea = C.sea ?? '#cdbd93', ink = l.deco?.ink ?? deco().ink; m.setPaintProperty('paper:sea', 'background-color', sea); m.setPaintProperty('paper:land', 'fill-color', land); m.setPaintProperty('paper:lakes', 'fill-color', sea); m.setPaintProperty('paper:rivers', 'line-color', C.water ?? '#8a6a45'); m.setPaintProperty('paper:coast', 'line-color', ink); }
       if (l.style === 'brand') { const q = { ...COLORS, ...C }; m.setPaintProperty('brand:sea', 'background-color', q.sea); m.setPaintProperty('brand:land', 'fill-color', q.land); m.setPaintProperty('brand:lakes', 'fill-color', q.water); m.setPaintProperty('brand:rivers', 'line-color', q.water); }
     }
     const z = c.zoom, box = this.mapBox.style, f = this.css; if (box.filter !== f) box.filter = f; if (l.style !== 'street' && l.roads && !clear) for (const s of this.streetLayers) if (s.kind === 'road') m.setPaintProperty(s.id, (s.type === 'fill' ? 'fill' : 'line') + '-opacity' as any, l.roads);
-    m.setPaintProperty('b:line', 'line-width', 1.5); m.setPaintProperty('b:line', 'line-opacity', l.borders); m.setPaintProperty('b:coast', 'line-width', 1.1); m.setPaintProperty('b:coast', 'line-opacity', l.style === 'satellite' || l.style === 'street' ? 0 : l.borders * .6);
+    m.setPaintProperty('b:line', 'line-width', 1.5); m.setPaintProperty('b:line', 'line-opacity', l.borders); m.setPaintProperty('b:coast', 'line-width', 1.1); m.setPaintProperty('b:coast', 'line-opacity', l.style === 'satellite' || l.style === 'street' || l.style === 'paper' ? 0 : l.borders * .6);
     m.setPaintProperty('g:clouds', 'raster-opacity', l.clouds * (1 - smooth(3, 5.6, c.zoom)) * .9);
     // 3D ground takes most of the drawing time, so it starts where a mountain is about two points tall, and rises in steps too small to see
     const v = l.relief * Math.round(smooth(4.2, 5.4, z) * 16) / 16;
@@ -180,9 +183,9 @@ export class Stage {
     if (!this.cur) return; const { look } = this.cur, g = this.overlay.getContext('2d')!; g.clearRect(0, 0, this.w, this.h); if (!this.pass.clear) vignette(g, this.w, this.h, look.vignette); if (!this.pass.bare) this.drawOver(g, this.pass);
   }
   /** Draws the elements alone. The export of separate layers calls this once for every layer of the same frame. */
-  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, look, cam, ground, t } = this.cur; draw({ g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: look.preset === 'vintage' || ['minimal', 'street', 'topographic', 'political'].includes(look.style), only: x.only, part: x.part }, scene.layers); }
+  drawOver(g: DrawCtx['g'], x: Pick<DrawCtx, 'only' | 'part'> = {}) { if (!this.cur) return; const { scene, look, cam, ground, t } = this.cur; draw({ look: this.pass.clear || x.only ? undefined : look, flat: !!look.flat, g, w: this.w, h: this.h, cam, ground, elev: this.elev, t, lightMap: look.preset === 'vintage' || ['minimal', 'street', 'topographic', 'political', 'paper'].includes(look.style), only: x.only, part: x.part }, scene.layers); }
   /** Called just before MapLibre draws, so the air pass matches the camera. */
-  syncAir() { if (!this.cur) return; const { look, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: look.atmosphere, stars: look.stars, sun: look.sun, day: look.style !== 'dark', off: !!this.pass.clear }; }
+  syncAir() { if (!this.cur) return; const { look, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: look.atmosphere, stars: look.stars, sun: look.sun, day: look.style !== 'dark', off: !!this.pass.clear || !!look.flat }; }
 
   // ---------- frame-accurate rendering
   pending() { return this.waiting > 0 || this.streetIn && !this.streetLayers.length ? true : [...this.hl.values()].some(x => !x.ready) || !this.map.loaded() || !this.map.areTilesLoaded(); }
@@ -218,6 +221,8 @@ export class Stage {
   destroy() { this.map?.remove(); this.el.replaceChildren(); }
 }
 export interface Pass { /** No map, only highlighted areas on a clear background. */ clear?: boolean; /** No elements at all. */ bare?: boolean; only?: (l: Layer) => boolean; part?: DrawCtx['part'] }
+/** Shown as one country, both parts of Morocco carry one colour. */
+const politicalFill = (b: Boundary) => { const c = ['match', ['get', 'c'], 0, '#f2d9a0', 1, '#e8b7a0', 2, '#bcd3a6', 3, '#d6c1dd', 4, '#f0c9b8', 5, '#a9cfc8', '#e6dcc0'] as any, own = b === 'mar' ? world().land?.features.find(f => f.properties?.id === 'MAR')?.properties?.c : undefined; return own === undefined ? c : ['case', ['==', ['get', 'id'], 'SAH'], c[3 + own * 2], c]; };
 const PIECES = ['dim', 'shadow', 'fill', 'paint', 'solid', 'glow', 'line'];
 type StreetKind = 'land' | 'water' | 'road' | 'building' | '3d' | 'country' | 'city' | 'roadname' | 'poi' | 'edge';
 function streetKind(y: any): StreetKind { const s = y['source-layer']; if (y.type === 'symbol') return s === 'place' ? /country|continent/.test(y.id) ? 'country' : 'city' : s === 'transportation_name' || s === 'transportation' ? 'roadname' : 'poi'; if (s === 'boundary') return 'edge'; if (s === 'transportation') return 'road'; if (s === 'building') return 'building'; if (s === 'water' || s === 'waterway') return 'water'; return 'land'; }

@@ -7,7 +7,7 @@ export const look = (x: Partial<Look> = {}): Look => ({ style: 'satellite', bord
 export const EARTH: Cam = { lng: -4, lat: 24, zoom: 1.72, bearing: 0, pitch: 0, roll: 0, fov: DEFAULT_FOV };
 export const tracks = (c: Cam): CameraTracks => ({ pos: { base: [c.lng, c.lat], keys: [] }, zoom: { base: c.zoom, keys: [] }, bearing: { base: c.bearing, keys: [] }, pitch: { base: c.pitch, keys: [] }, roll: { base: c.roll, keys: [] }, fov: { base: c.fov, keys: [] }, linkPan: true });
 export const scene = (name: string, c: Cam = EARTH, dur = 8, x: Partial<Scene> = {}): Scene => ({ id: uid(), name, dur, cam: tracks(c), look: look(), layers: [], trans: { kind: 'move', dur: 2.5 }, ...x });
-export const project = (name = 'Untitled film', scenes: Scene[] = [scene('Scene 1')]): Project => ({ v: 3, id: uid() + uid(), name, aspect: '16:9', fps: 30, boundary: 'defacto', hd: true, scenes, updated: Date.now() });
+export const project = (name = 'Untitled film', scenes: Scene[] = [scene('Scene 1')]): Project => ({ v: 3, id: uid() + uid(), name, aspect: '16:9', fps: 30, boundary: 'mar', hd: true, scenes, updated: Date.now() });
 export const text = (x: Partial<TextStyle> = {}): TextStyle => ({ font: 'archivo', size: 40, weight: 600, tracking: 0, caps: false, look: 'plain', ...x });
 const base = (name: string, start: number, dur: number) => ({ id: uid(), name, start, dur, inDur: 1, outAnim: 'fade' as const, outDur: .6, color: GOLD });
 export const highlight = (place: string, name: string, start: number, dur: number, x: Partial<HighlightLayer> = {}): HighlightLayer => ({ ...base(name, start, dur), type: 'highlight', inAnim: 'draw', inDur: 1.8, place, fill: .32, line: 3.5, glow: .6, dim: .35, ...x });

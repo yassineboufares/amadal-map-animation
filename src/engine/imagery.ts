@@ -33,14 +33,23 @@ function landMask(z: number, x: number, y: number): OffscreenCanvas | null {
 }
 /** One slip of the connection should not leave a hole in the map, so a picture is asked for up to three times. */
 async function again(url: string, signal: AbortSignal) { for (let i = 0; ; i++) { try { const r = await fetch(url, { signal }); if (r.ok) return r; if (i > 1 || r.status === 404) throw new Error(`tiles.maps.eox.at answered ${r.status}`); } catch (e) { if (signal.aborted || i > 1) throw e; } await new Promise(r => setTimeout(r, 400 * 3 ** i)); } }
+/** The mosaic is overexposed in deserts, where sand turns lemon yellow. This brings bright yellows back to the sand of the built-in imagery and leaves greens, rock and snow alone. */
+function sand(g: OffscreenCanvasRenderingContext2D) { const d = g.getImageData(0, 0, S, S), q = d.data; for (let i = 0; i < q.length; i += 4) { const r = q[i] / 255, v = q[i + 1] / 255, b = q[i + 2] / 255, y = Math.min(1, Math.max(0, (Math.min(r, v) - b) / .3)); q[i] = r * (.92 - .08 * r * r) * 255; q[i + 1] = v * (.95 - (.09 + .18 * y) * v * v) * 255; q[i + 2] = b * (1 - (.14 + .06 * y) * b) * 255; } g.putImageData(d, 0, 0); }
 let done = false;
 export function registerImagery() {
   if (done) return; done = true;
+  // Lines of ink beside the coast, as engravers drew water. Their distances double, so the same lines stay on the same ground when the map changes to finer tiles.
+  addProtocol('waves', async p => {
+    const [z, x, y] = p.url.replace(/^.*:\/\//, '').split('/').map(Number), n = 2 ** z, N = 1024, c = new OffscreenCanvas(N, N), g = c.getContext('2d')!, rings = [4, 8, 14, 22, 32, 44, 58], m = 70 / 512 / n, X = (v: number) => (v * n - x) * N, Y = (v: number) => (v * n - y) * N;
+    const near = landShapes().filter(s => s.x1 > x / n - m && s.x0 < (x + 1) / n + m && s.y1 > y / n - m && s.y0 < (y + 1) / n + m); if (!near.length) return { data: await createImageBitmap(c) }; const path = new Path2D();
+    for (const s of near) for (const r of s.rings) { let lx = 1e9, ly = 1e9, on = false; for (let i = 0; i < r.length; i++) { const u = X(r[i][0]), v = Y(r[i][1]), out = u < -300 || v < -300 || u > N + 300 || v > N + 300; if (i && Math.abs(u - lx) + Math.abs(v - ly) < 2 && i < r.length - 1) continue; if (out && Math.hypot(u - lx, v - ly) < 200) { on = false; lx = u; ly = v; continue; } if (on) path.lineTo(u, v); else { if (lx < 1e8) { path.moveTo(lx, ly); path.lineTo(u, v); } else path.moveTo(u, v); on = true; } lx = u; ly = v; } }
+    g.lineJoin = g.lineCap = 'round'; for (let i = rings.length - 1; i >= 0; i--) { const w = rings[i] * 2 * (N / 512); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.lineWidth = w; g.stroke(path); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .7 - i * .085; g.strokeStyle = '#4a3220'; g.lineWidth = w; g.stroke(path); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.lineWidth = w - 3.2; g.stroke(path); } return { data: await createImageBitmap(c) };
+  });
   addProtocol('hd', async (p, ac) => {
     const [z, x, y] = p.url.replace(/^.*:\/\//, '').split('/').map(Number), mask = landMask(z, x, y);
     const c = new OffscreenCanvas(S, S), g = c.getContext('2d')!; if (!mask) return { data: await createImageBitmap(c) };
     const r = await again(`${EOX}/${z}/${y}/${x}.jpg`, ac.signal);
-    const im = await createImageBitmap(await r.blob()); g.drawImage(im, 0, 0, S, S); im.close(); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
+    const im = await createImageBitmap(await r.blob()); g.drawImage(im, 0, 0, S, S); im.close(); sand(g); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
     return { data: await createImageBitmap(c) };
   });
 }

@@ -1,7 +1,8 @@
 /* Labels, markers, routes and images, drawn in 2D over the map at any resolution. */
-import type { Cam, EffectLayer, Fx, Head, Layer, LngLat, RouteLayer, ShapeLayer, TextStyle } from './types';
+import { sheetOver, sheetUnder } from './paper';
+import type { Cam, EffectLayer, Fx, Head, Layer, LngLat, Look, RouteLayer, ShapeLayer, TextStyle } from './types';
 import { clamp, lifeDur, lifeStart } from './types';
-import { DEG, RE, attach, heading, projector, radiusPx, type Projector } from './camera';
+import { DEG, RE, attach, flatProjector, heading, projector, radiusPx, type Projector } from './camera';
 import { ahead, arcHeight, arrival, locate, lod, along, progressAt, routeAt, routePath, type Part } from './routes';
 import { active, fxV, hasFx, phaseOf, pose, roundOf, springy, warp, type Pose } from './fx';
 import { resolve } from './props';
@@ -31,12 +32,13 @@ const rgba = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16);
 const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) / 255; };
 
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export interface DrawCtx { g: G; w: number; h: number; cam: Cam; ground: number; elev: (lng: number, lat: number) => number; t: number; lightMap: boolean; selected?: string | null; only?: (l: Layer) => boolean; part?: 'line' | 'head' | 'names' }
+export interface DrawCtx { g: G; w: number; h: number; cam: Cam; ground: number; elev: (lng: number, lat: number) => number; t: number; lightMap: boolean; flat?: boolean; /** Given when the whole picture is drawn, for what belongs to the map itself. */ look?: Look; selected?: string | null; only?: (l: Layer) => boolean; part?: 'line' | 'head' | 'names' }
 
 export function draw(c: DrawCtx, layers: Layer[]) {
-  const { g, w, h } = c, S = h / 1080, m = Math.min(w, h) / 1080 / S, P = projector(c.cam, c.ground);   // m keeps type a steady size in tall frames
+  const { g, w, h } = c, S = h / 1080, m = Math.min(w, h) / 1080 / S, P = (c.flat ? flatProjector : projector)(c.cam, c.ground);   // m keeps type a steady size in tall frames
   g.save(); g.translate(w / 2, h / 2); g.scale(S, S); g.lineCap = g.lineJoin = 'round';
   const now = visible(layers).filter(l => (!c.only || c.only(l)) && c.t >= l.start - 1e-6 && c.t < l.start + l.dur).map(l => resolve(l, c.t)).reverse();   // the top row of the timeline is drawn last
+  if (c.look?.deco) { sheetUnder(g, c.cam, P, w / S, 1080, c.look); sheetOver(g, c.cam, w / S, 1080, c.look); }
   for (const l of now) if (l.type === 'route') route(c, P, l, phase(l, c.t), m);
   for (const l of now) {
     if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect') continue;
