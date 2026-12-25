@@ -19,9 +19,12 @@ export const FONT: Record<TextStyle['font'], { name: string; css: string; stretc
   kufi: { name: 'Noto Kufi Arabic', css: '"Noto Kufi Arabic Variable"', stretch: 'normal' },
 };
 const FALLBACK = ', "Noto Kufi Arabic Variable", "Noto Sans Tifinagh", system-ui, sans-serif';
+/** The year of the moment being drawn, when its scene has one. */
+export const era: { year: number | null } = { year: null };
+export const yearAt = (s: { dur: number; year?: { from: number; to: number } }, t: number) => s.year ? Math.round(s.year.from + (s.year.to - s.year.from) * clamp(t / Math.max(.01, s.dur - .6), 0, 1)) : null;
 export interface Phase { on: boolean; i: number; o: number; a: number; s: number; local: number }
 export function phase(l: Layer, t: number): Phase {
-  const local = t - lifeStart(l), on = !l.hidden && t >= l.start - 1e-6 && t < l.start + l.dur;
+  const local = t - lifeStart(l), on = !l.hidden && t >= l.start - 1e-6 && t < l.start + l.dur && (!l.era || era.year === null || era.year >= l.era[0] && era.year <= l.era[1]);
   const i = l.inAnim === 'none' || l.inDur <= 0 ? 1 : clamp(local / l.inDur, 0, 1), left = lifeDur(l) - local, o = l.outAnim === 'none' || l.outDur <= 0 ? 1 : clamp(left / l.outDur, 0, 1);
   const soft = 1 - (1 - i) ** 3, a = (l.inAnim === 'draw' ? Math.min(1, i * 4) : soft) * o * (l.opacity ?? 1);
   return { on, i, o, a, local, s: (l.inAnim === 'scale' ? back(i) : 1) * (l.outAnim === 'scale' ? .6 + .4 * o : 1) };
@@ -46,7 +49,7 @@ export function draw(c: DrawCtx, layers: Layer[]) {
   if (c.look?.deco) sheetOver(g, c.cam, w / S, 1080, c.look);
   for (const l of now) if (l.type === 'route') route(c, P, l, phase(l, c.t), m);
   for (const l of now) {
-    if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect') continue;
+    if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect' || l.type === 'image' && l.bounds) continue;
     const p = phase(l, c.t); if (!p.on) continue; const z = pose(l, c.t);
     if (l.type === 'shape' && l.form === 'circle') { g.save(); g.globalAlpha = p.a * (z?.a ?? 1); circle(c, P, l, p.s * (z?.s ?? 1) * (l.scale ?? 1) * (l.inAnim === 'draw' ? p.i : 1)); g.restore(); continue; }
     const q = P(l.lng, l.lat, c.elev(l.lng, l.lat)); if (!q || q.vis <= 0) continue;
@@ -59,12 +62,13 @@ export function draw(c: DrawCtx, layers: Layer[]) {
       const lock = z?.extra.find(e => e.f.k === 'lock'), call = z?.extra.find(e => e.f.k === 'callout'), pen = z?.extra.find(e => e.f.k === 'sketch' || e.f.k === 'press'); if (l.shape === 'kasbah') kasbah(g, l.size / 62, pen?.u ?? p.i, '#3a2413', l.color); else if (l.shape === 'rose') rose(g, l.size * .5, pen?.u ?? p.i, 0, '#3a2413', l.color, '#f3e6c6'); else if (l.shape === 'seal') seal(g, l.size * .5, 1, pen?.x ?? p.i, l.color); else if (l.shape === 'ink') inkDot(g, l.size, pen?.u ?? p.i, l.color); else marker(g, l.shape, l.size, l.color, p, l.dur - p.local); if (lock) brackets(g, l.size, lock.f, lock.u, l.color);
       if (l.text) {
         const k = z ? (l.inAnim === 'none' ? 1 : p.i) : clamp((p.local - Math.min(.35, l.inDur * .5)) / Math.max(.25, l.inDur), 0, 1);
-        if (call) callout(g, call.f, call.u, l.text, '', l.style, '#ffffff', c.lightMap); else {
+        if (call) callout(g, call.f, call.u, l.text, '', l.style, c.lightMap ? '#33230f' : '#ffffff', c.lightMap); else {
           g.globalAlpha = p.o * (l.opacity ?? 1) * q.vis * (z?.a ?? 1) * (l.inAnim === 'none' ? 1 : 1 - (1 - k) ** 3);
           const gap = l.shape === 'kasbah' || l.shape === 'rose' || l.shape === 'seal' ? l.size * .62 : l.shape === 'pin' ? l.size * .55 + 8 : l.size * .5 + 10;
-          text(g, l.text, '', l.style, l.inAnim === 'none' ? 1 : k, 'rise', c.lightMap, gap + (l.inAnim === 'none' ? 0 : ((1 - k) ** 2) * -10), l.shape === 'pin' ? -l.size * 1.05 : 0, 'left', '#ffffff', z); }
+          text(g, l.text, '', l.style, l.inAnim === 'none' ? 1 : k, 'rise', c.lightMap, gap + (l.inAnim === 'none' ? 0 : ((1 - k) ** 2) * -10), l.shape === 'pin' ? -l.size * 1.05 : 0, 'left', c.lightMap && l.style.look === 'plain' ? '#33230f' : '#ffffff', z); }
       }
     } else if (l.type === 'label') {
+      if (era.year !== null && l.text.includes('{year}')) l.text = l.text.replaceAll('{year}', String(era.year));
       const third = z?.extra.find(e => e.f.k === 'third'), call = z?.extra.find(e => e.f.k === 'callout'), way = z?.extra.find(e => TYPE.has(e.f.k) && e.f.k !== 'count' && e.f.k !== 'gleam') ?? z?.extra.find(e => TYPE.has(e.f.k)), num = way && way.f.k !== 'count' ? z?.extra.find(e => e.f.k === 'count') : undefined, lie = z?.extra.find(e => e.f.k === 'surface'); g.scale(p.s, p.s); if (lie) lay(c, P, g, l, lie.f, S * m); if (num) l.text = counted(l.text, num.f, num.u);
       if (third) lower(g, l.text, l.sub, l.style, third.f, third.u, l.color, c.lightMap); else if (call) callout(g, call.f, call.u, l.text, l.sub, l.style, l.color, c.lightMap);
       else if (way) typed(g, { str: l.text, sub: l.sub, st: l.style, color: l.color, accent: way.f.color ?? '#F5C542' }, setter(l.style, l.color, c.lightMap), way.f, way.u, way.x ?? 1, way.f.side === 'loop' ? way.n : null, c.t);
@@ -126,7 +130,8 @@ function lower(g: G, str: string, sub: string, st: TextStyle, f: Fx, u: number, 
   g.save(); g.fillStyle = col; const hh = (H + st.size * .2) * e(a); g.fillRect(side > 0 ? L : L - bar, -hh / 2, bar, hh); const slide = (k: number, y: number, h: number, draw: (x: number) => void) => { if (k <= 0) return; g.save(); g.beginPath(); g.rect(side > 0 ? L + gap - 6 : L - gap - W - 60, y - 14, W + 66, h + 28); g.clip(); g.globalAlpha *= Math.min(1, k * 2); draw((1 - e(k)) * -(W + 20) * side); g.restore(); };
   const cx = L + (gap + W / 2) * side, wide = (s: string, z: TextStyle) => width(g, s, '', z), edge = (w: number) => side > 0 ? L + gap + w / 2 : L - gap - w / 2; void cx; slide(k1, -H / 2, H1, x => text(g, str, '', st, 1, 'none', lightMap, edge(wide(str, st)) + x, -H / 2 + H1 / 2, 'center', color)); if (sub) { const z = { ...st, size: st.size * .46, weight: 500, tracking: .04, caps: false }; slide(k2, -H / 2 + H1, st.size * .7, x => text(g, sub, '', z, 1, 'none', lightMap, edge(wide(sub, z)) + x, -H / 2 + H1 + st.size * .4, 'center', color)); } g.restore();
 }
-const setFont = (g: G, st: TextStyle, size = st.size, weight = st.weight, tr = st.tracking) => { const f = FONT[st.font]; g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
+const face = (st: TextStyle) => { const f = FONT[st.font]; return st.family ? { ...f, css: `"${st.family.replace(/["\\;]/g, '')}", ${f.css}` } : f; };
+const setFont = (g: G, st: TextStyle, size = st.size, weight = st.weight, tr = st.tracking) => { const f = face(st); g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
 function width(g: G, str: string, sub: string, st: TextStyle) { g.save(); setFont(g, st); let w = Math.max(...(st.caps ? str.toLocaleUpperCase() : str).split('\n').map(l => g.measureText(l).width - st.tracking * st.size)); if (sub) { setFont(g, st, st.size * .42, 500, .04); w = Math.max(w, g.measureText(sub).width); } g.restore(); return w; }
 /** A circle measured in kilometres, so it bends with the Earth. */
 function circle(c: DrawCtx, P: Projector, l: ShapeLayer, k: number) {
@@ -153,7 +158,7 @@ export function vignette(g: G, w: number, h: number, v: number) {
 }
 /** Width and height of an element in frame pixels, for its anchor, for picking it up and for the outline around it. */
 export function extent(g: G, l: Layer): [number, number] {
-  if (l.type === 'image') return [l.size, l.size / l.ratio]; if (l.type === 'shape') return [l.w, l.form === 'rect' ? l.h : Math.max(30, l.stroke * 6)]; if (l.type !== 'label' && l.type !== 'marker') return [0, 0]; const st = l.style, f = FONT[st.font]; g.save(); g.letterSpacing = `${st.tracking * st.size}px`; g.font = `${st.weight} ${st.size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch;
+  if (l.type === 'image') return [l.size, l.size / l.ratio]; if (l.type === 'shape') return [l.w, l.form === 'rect' ? l.h : Math.max(30, l.stroke * 6)]; if (l.type !== 'label' && l.type !== 'marker') return [0, 0]; const st = l.style, f = face(st); g.save(); g.letterSpacing = `${st.tracking * st.size}px`; g.font = `${st.weight} ${st.size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch;
   const ls = (st.caps ? l.text.toLocaleUpperCase() : l.text).split('\n'), w = Math.max(...ls.map(x => g.measureText(x).width)); g.restore(); return l.type === 'label' ? [w, st.size * 1.12 * ls.length + (l.sub ? st.size * .63 : 0)] : [l.size + (l.text ? w * 2 : 0), Math.max(l.size, st.size)];
 }
 const rr = (g: G, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -181,7 +186,7 @@ function marker(g: G, shape: string, z: number, color: string, p: Phase, left: n
 }
 
 function text(g: G, str: string, sub: string, st: TextStyle, k: number, anim: string, lightMap: boolean, x: number, y: number, align: 'left' | 'center', color: string, z?: Pose | null) {
-  if (z?.space) st = { ...st, tracking: st.tracking + z.space }; const f = FONT[st.font], set = (size: number, weight: number, tr: number) => { g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
+  if (z?.space) st = { ...st, tracking: st.tracking + z.space }; const f = face(st), set = (size: number, weight: number, tr: number) => { g.letterSpacing = `${tr * size}px`; g.font = `${weight} ${size}px ${f.css}${FALLBACK}`; g.fontStretch = f.stretch; };
   const lines = (st.caps ? str.toLocaleUpperCase() : str).split('\n'), lh = st.size * 1.12, ss = st.size * .42;
   set(st.size, st.weight, st.tracking); g.textBaseline = 'middle'; g.textAlign = 'left';
   const tr = st.tracking * st.size, ws = lines.map(l => g.measureText(l).width - tr); let W = Math.max(...ws), H = lh * lines.length;

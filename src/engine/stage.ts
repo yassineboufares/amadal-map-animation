@@ -5,9 +5,9 @@ import type { Feature } from 'geojson';
 import { Air } from './atmosphere';
 import { DEG, sceneCam, wrap } from './camera';
 import { deco } from './paper';
-import { area } from './fx';
+import { area, pose } from './fx';
 import { Patch } from './patch';
-import { draw, imagesReady, phase, vignette, visible, type DrawCtx } from './overlay';
+import { draw, imagesReady, phase, vignette, visible, type DrawCtx, era, yearAt } from './overlay';
 import { resolve } from './props';
 import { registerImagery } from './imagery';
 import { groundAt, loadGround, loadRegions, net, registerPack } from './pack';
@@ -66,10 +66,10 @@ export class Stage {
   areaAt(x: number, y: number): string | null { const f = this.map.queryRenderedFeatures([x + this.w / this.k / 2 + this.bleed, y + 540 + this.bleed]).find(f => /^h-.*-(fill|line)$/.test(f.layer.id)); return f ? f.layer.id.replace(/^h-|-(fill|line)$/g, '') : null; }
   /** Shows one moment of one scene. `cam` overrides the timeline while the user is framing a shot. */
   show(project: Project, scene: Scene, prev: Scene | undefined, t: number, cam?: Cam | null) {
-    if (!this.map?.style) return; followBoundary(project.boundary);
+    if (!this.map?.style) return; followBoundary(project.boundary); era.year = yearAt(scene, t);
     const c = cam ?? sceneCam(scene, prev, t), look = lookAt(scene, t), soft = blurAt(scene, t), grade = gradeCss(look.grade), css = soft > .05 ? (grade === 'none' ? '' : grade + ' ') + `blur(${soft.toFixed(2)}px)` : grade; this.css = css; const ex = this.style(project, look, c); this.prev = prev;
     this.cur = { project, scene, t, look, css, cam: c, ground: groundAt(c.lng, c.lat) * ex * smooth(6.5, 9, c.zoom) };
-    this.highlights(scene.layers, project.boundary, t); this.syncAir(); this.pose(); this.map.triggerRepaint();
+    this.highlights(scene.layers, project.boundary, t); this.sheets(scene.layers, t); this.syncAir(); this.pose(); this.map.triggerRepaint();
   }
   private pose() {
     const { cam: c, ground } = this.cur!;
@@ -127,6 +127,12 @@ export class Stage {
       if (src) { m.addLayer({ id: 'st:building-3d', type: 'fill-extrusion', source: 'st-' + src, 'source-layer': 'building', minzoom: 13, layout: { visibility: 'none' }, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#c9cfd6', 60, '#e8edf2'], 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 5]], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .92 } }, 'g:clouds'); this.streetLayers.push({ id: 'st:building-3d', vis: 'visible', kind: '3d', paint: { 'fill-extrusion-color': '#d8dee5' }, layout: {}, type: 'fill-extrusion' }); }
       this.styleKey = ''; this.refresh();
     }); void l;
+  }
+  // ---------- maps of your own, laid on the ground
+  private laid = new Map<string, string>();
+  private sheets(all: Layer[], t: number) {
+    const m = this.map, shown = new Set(visible(all).map(l => l.id)), want = new Set<string>(); for (const raw of all) { if (raw.type !== 'image' || !raw.bounds) continue; want.add(raw.id); const [w, s, e, n] = raw.bounds, id = 'sheet-' + raw.id, sig = raw.src.length + raw.src.slice(-40) + raw.bounds, co = [[w, n], [e, n], [e, s], [w, s]] as any; if (this.laid.get(raw.id) !== sig) { const src = m.getSource(id) as ml.ImageSource | undefined; if (src) src.updateImage({ url: raw.src, coordinates: co }); else { m.addSource(id, { type: 'image', url: raw.src, coordinates: co }); m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, 'b:line'); } this.laid.set(raw.id, sig); } const l = resolve(raw, t), p = phase(l, t), z = pose(l, t); m.setPaintProperty(id, 'raster-opacity', p.on && shown.has(l.id) && !this.pass.bare && (!this.pass.only || this.pass.only(raw)) ? Math.min(1, p.a * (z?.a ?? 1)) : 0); }
+    for (const k of [...this.laid.keys()]) if (!want.has(k)) { m.removeLayer('sheet-' + k); m.removeSource('sheet-' + k); this.laid.delete(k); }
   }
   // ---------- highlighted areas live inside the map, so they follow the terrain
   private highlights(all: Layer[], b: Boundary, t: number) {

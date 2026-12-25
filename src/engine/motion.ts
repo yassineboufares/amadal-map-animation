@@ -33,6 +33,12 @@ const course = (smooth: number, k: number): Num => ({ track: (s, c, t, f) => { i
 const lift = (from: Cam, to: LngLat | null, z1: number) => { if (!to) return 0; const w = angle([from.lng, from.lat], to); return Math.max(0, Math.min(from.zoom, z1) - (Math.log2(1.6 / Math.max(w, 1e-6)) + .4)); };
 const hump = (u: number) => Math.sin(Math.PI * clamp(u, 0, 1)) ** 1.2;
 
+/** Slow, uneven movement between about -1 and 1. */
+const shake = (t: number, k: number) => Math.sin(t * 1.7 + k * 1.9) * .5 + Math.sin(t * 2.9 + k * 4.1) * .3 + Math.sin(t * 5.3 + k * 2.7) * .16, edge = (u: number) => clamp(Math.min(u, 1 - u) * 6, 0, 1);
+/** A smooth curve: start, two handles, end. */
+export const curveAt = (p: LngLat[], u: number): LngLat => { const v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u, x0 = p[0][0], x = (i: number) => x0 + wrap(p[i][0] - x0); return [wrap(a * x0 + b * x(1) + c * x(2) + d * x(3)), a * p[0][1] + b * p[1][1] + c * p[2][1] + d * p[3][1]]; };
+const bend = (c: MotionClip, t: number) => { const u = clamp((t - c.start + c.src) / Math.max(.01, c.len), 0, 1); return !c.ease ? u : c.ease.k === 'bezier' ? bezier(c.ease.p, u) : u; };
+const drawnPath = (f: Cam): LngLat[] => { const s = 500 / radiusPx(f.zoom) / DEG, a = (x: number, y: number): LngLat => { const h = f.bearing * DEG, X = x * Math.cos(h) + y * Math.sin(h), Y = -x * Math.sin(h) + y * Math.cos(h); return [wrap(f.lng + X * s / Math.max(.2, Math.cos(f.lat * DEG))), clamp(f.lat + Y * s, -80, 80)]; }; return [[f.lng, f.lat], a(.7, .1), a(1, .9), a(.2, 1.3)]; };
 export const KINDS: Kind[] = [
   { id: 'deep', name: 'Deep zoom', note: 'Dives from where you are down to a place', dur: 5, ease: 'cinematic', use: ['pos', 'zoom'], more: ['pitch', 'bearing'], pos: toAim, zoom: toZoom, pitch: toPitch, bearing: { by: (u, c) => 14 * u * c.dir }, v: m => ({ zoom: closer(m.from, m.target, m.aspect), pitch: Math.max(46, m.from.pitch) }) },
   { id: 'reveal', name: 'Earth reveal', note: 'Rises until the whole globe appears', dur: 6, ease: 'cinematic', use: ['zoom', 'pitch'], more: ['bearing'], zoom: toZoom, pitch: toPitch, bearing: { to: () => 0 }, v: () => ({ zoom: 1.7, pitch: 0 }) },
@@ -54,6 +60,12 @@ export const KINDS: Kind[] = [
   { id: 'bank', name: 'Banked turn', note: 'Leans into a curve like an aircraft', dur: 7, ease: 'gentle', dir: ['To the right', 'To the left'], use: ['roll', 'bearing', 'pitch'], more: ['zoom', 'pos'], pos: toAim, roll: { by: (u, c) => 14 * hump(u) * c.dir }, bearing: { by: (u, c) => (c.v.turn ?? 90) * u * c.dir }, pitch: toPitch, zoom: { by: u => .4 * u }, v: m => ({ pitch: Math.max(60, m.from.pitch), turn: 90 }) },
   { id: 'chase', name: 'Chase the traveller', note: 'Sits behind it and turns with the road', dur: 6, ease: 'inout', needs: 'route', in: 1.2, use: ['pos', 'bearing', 'pitch'], more: ['zoom'], pos: { track: rider(.6) }, bearing: course(.9, .85), pitch: toPitch, zoom: toZoom, v: m => ({ zoom: ride(m.route), pitch: 64 }) },
   { id: 'bird', name: 'Above the traveller', note: 'Straight down, moving with it', dur: 6, ease: 'inout', needs: 'route', in: 1, use: ['pos', 'pitch'], more: ['zoom'], pos: { track: rider(.5) }, pitch: toPitch, zoom: toZoom, v: m => ({ zoom: ride(m.route), pitch: 0 }) },
+  { id: 'hand', name: 'Handheld', note: 'Small uneven movements, as if someone holds the camera', dur: 6, ease: 'linear', use: ['pos', 'bearing', 'roll', 'pitch'], pos: { go: (u, c, f) => { const t = u * c.len, x = shake(t, 1) - shake(0, 1), y = shake(t, 2) - shake(0, 2); return { head: Math.atan2(x, y) / DEG, ang: Math.hypot(x, y) * 26 * edge(u) / radiusPx(f.zoom) }; } }, bearing: { by: (u, c) => (shake(u * c.len, 3)) * 1.5 * edge(u) }, roll: { by: (u, c) => shake(u * c.len, 4) * 1.4 * edge(u) }, pitch: { by: (u, c) => shake(u * c.len, 5) * 1.1 * edge(u) } },
+  { id: 'arc', name: 'Parallax arc', note: 'Slides sideways while it keeps looking at the place', dur: 7, ease: 'gentle', dir: ['To the right', 'To the left'], use: ['pos', 'bearing', 'pitch'], more: ['zoom'], pos: { go: (u, c, f) => ({ head: f.bearing + 90 * c.dir - 24 * u * c.dir, ang: u * 420 / radiusPx(f.zoom) }) }, bearing: { by: (u, c) => -48 * u * c.dir }, pitch: toPitch, zoom: { by: u => .35 * u }, v: m => ({ pitch: Math.max(58, m.from.pitch) }) },
+  { id: 'lookback', name: 'Look back', note: 'Flies on, then turns around to show where it came from', dur: 7, ease: 'inout', dir: ['Over the right', 'Over the left'], use: ['pos', 'bearing', 'pitch', 'zoom'], pos: { go: (u, _c, f) => ({ head: f.bearing, ang: u * 900 / radiusPx(f.zoom) }) }, bearing: { by: (u, c) => 180 * smooth((u - .35) / .6) * c.dir }, pitch: toPitch, zoom: { by: u => -.7 * u }, v: () => ({ pitch: 70 }) },
+  { id: 'whiplook', name: 'Whip look', note: 'Snaps round to another side, swings past it and settles', dur: 1.6, ease: 'linear', dir: ['To the right', 'To the left'], use: ['bearing'], more: ['pitch'], bearing: { by: (u, c) => (c.v.turn ?? 75) * c.dir * (u >= 1 ? 1 : 1 - Math.exp(-7 * u) * Math.cos(u * 11) * (1 - u)) }, pitch: toPitch, v: m => ({ turn: 75, pitch: m.from.pitch }) },
+  { id: 'path', name: 'Drawn path', note: 'Follows a curve you shape on the map, looking at a place', dur: 8, ease: 'inout', use: ['pos', 'bearing', 'pitch'], more: ['zoom'], pos: { track: (_s, c, t) => c.path ? curveAt(c.path, bend(c, t)) : null }, bearing: { track: (_s, c, t, f) => { if (!c.path) return null; const u = bend(c, t), p = curveAt(c.path, u), q = c.target ? [c.target.lng, c.target.lat] : curveAt(c.path, Math.min(1, u + .03)), o = c.target ? p : curveAt(c.path, Math.max(0, u - .03)); const dx = wrap(q[0] - o[0]) * Math.cos(p[1] * DEG), dy = q[1] - o[1]; return Math.hypot(dx, dy) < 1e-7 ? null : f.bearing + wrap(Math.atan2(dx, dy) / DEG - f.bearing); } }, pitch: toPitch, zoom: toZoom, in: .8, v: m => ({ pitch: Math.max(55, m.from.pitch), zoom: m.from.zoom }) },
+  { id: 'hold', name: 'Locked shot', note: 'The camera stands still, whatever else is moving it', dur: 4, ease: 'linear', use: ['pos', 'zoom', 'bearing', 'pitch', 'roll'], pos: { go: () => ({ head: 0, ang: 0 }) }, zoom: { to: f => f.zoom }, bearing: { to: f => f.bearing }, pitch: { to: f => f.pitch }, roll: { to: f => f.roll } },
 ];
 const KIND = new Map(KINDS.map(k => [k.id, k]));
 export const kindOf = (c: { kind: string }) => KIND.get(c.kind) ?? KINDS[4];
@@ -61,7 +73,7 @@ export const EASE_OF: Record<string, Ease> = { gentle: { k: 'bezier', p: [.3, .0
 const easeBy = (id: string) => EASE_OF[id] ?? ease(id);
 
 export function makeClip(kind: string, m: { from: Cam; target?: Aim; other?: Aim; aspect: number; route?: RouteLayer; start: number; dur?: number; power?: number; dir?: 1 | -1 }): MotionClip {
-  const k = KIND.get(kind)!, dur = m.dur ?? k.dur; return { id: uid(), name: k.name, kind, start: m.start, dur, src: 0, len: dur, power: m.power ?? 1, dir: m.dir ?? 1, ease: easeBy(k.ease), weight: 1, in: k.in ?? 0, out: 0, target: m.target, other: m.other, route: k.needs === 'route' ? m.route?.id : undefined, v: k.v?.(m) ?? {}, use: [...k.use] };
+  const k = KIND.get(kind)!, dur = m.dur ?? k.dur; return { id: uid(), name: k.name, kind, start: m.start, dur, src: 0, len: dur, power: m.power ?? 1, dir: m.dir ?? 1, ease: easeBy(k.ease), weight: 1, in: k.in ?? 0, out: 0, target: m.target, other: m.other, route: k.needs === 'route' ? m.route?.id : undefined, v: k.v?.(m) ?? {}, use: [...k.use], ...(kind === 'path' ? { path: drawnPath(m.from) } : {}) };
 }
 
 // ---------- evaluation
@@ -70,7 +82,7 @@ interface Cluster { S: number; E: number; clips: V[] }
 interface Rig { s: Scene; clips: V[]; by: Partial<Record<Chan, Cluster[]>>; base: Map<string, (t: number) => any>; rides: boolean }
 const rigs = new WeakMap<object, { moves: any; layers: any; lock: any; r: Rig }>();
 const has = (c: MotionClip, ch: Chan) => c.use.includes(ch) && !!kindOf(c)[ch] || !!c.adj?.[ch]?.keys.length;
-const twin = (c: MotionClip) => JSON.stringify([c.kind, c.len, c.power, c.dir, c.ease, c.weight, c.in, c.out, c.target, c.other, c.route, c.v, c.use, c.adj, !!c.hidden]);
+const twin = (c: MotionClip) => JSON.stringify([c.kind, c.len, c.power, c.dir, c.ease, c.weight, c.in, c.out, c.target, c.other, c.route, c.path, c.v, c.use, c.adj, !!c.hidden]);
 export const liveMoves = (s: Scene) => { const m = s.moves ?? [], solo = m.some(c => c.solo); return m.filter(c => !c.hidden && (!solo || c.solo)); };
 function rig(s: Scene): Rig {
   const fresh = isDraft(s), hit = fresh ? undefined : rigs.get(s.cam); if (hit && hit.moves === s.moves && (!hit.r.rides || hit.layers === s.layers)) return hit.r;

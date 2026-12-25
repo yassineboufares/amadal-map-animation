@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Compass, Hand, Mountain, RotateCw, ZoomIn } from 'lucide-react';
 import { altitude, angle, projector, radiusPx } from '../engine/camera';
+import { curveAt } from '../engine/motion';
 import { NOW, OLD, PICTURE, mixFrames } from '../engine/mix';
 import { extent } from '../engine/overlay';
 import { legPoints } from '../engine/journey';
@@ -8,10 +9,10 @@ import { groundAt, net } from '../engine/pack';
 import { prop, resolve } from '../engine/props';
 import { routePath } from '../engine/routes';
 import { Stage } from '../engine/stage';
-import type { Cam, Layer, LngLat, RouteLayer, Scene } from '../engine/types';
+import type { Cam, Layer, LngLat, RouteLayer, Scene, MotionClip } from '../engine/types';
 import { Lozenge, clock, drag, useSize } from './bits';
 import { addStop } from './Journey';
-import { addKey, aspect, choose, curCam, curLayer, curScene, editJourney, editLayer, get, holdRoutes, play, prevScene, set, setProp, setView, settleView, useStore, viewDirty, type Tool } from './store';
+import { addKey, aspect, choose, curCam, curLayer, curScene, editJourney, editLayer, get, holdRoutes, play, prevScene, set, setProp, setView, settleView, useStore, viewDirty, type Tool, editFx, endTrial, curMove, editMove } from './store';
 import { fontsReady } from './fonts';
 
 export const live: { stage: Stage | null } = { stage: null };
@@ -32,10 +33,10 @@ function onRoute(x: number, y: number): { l: RouteLayer; leg: number } | null {
 }
 /** Puts a point into a part of a journey where it makes the smallest detour. */
 export function addVia(id: string, leg: number, p: LngLat) { editJourney(id, l => { const g = l.legs![leg], c = legPoints(l, leg); let b = 1, bd = Infinity; for (let i = 1; i < c.length; i++) { const d = angle(c[i - 1], p) + angle(p, c[i]) - angle(c[i - 1], c[i]); if (d < bd) { bd = d; b = i; } } if (g.src === 'flight' || g.src === 'file') g.src = 'drawn'; (g.via ??= []).splice(b - 1, 0, p); }); }
-function pickStop(pk: NonNullable<ReturnType<typeof get>['picking']>, p: LngLat) { if (pk.via) addVia(pk.layer, pk.at, p); else { const l = curScene().layers.find(x => x.id === pk.layer) as RouteLayer | undefined; if (!l) { set({ picking: null }); return; } addStop(l.id, { lng: p[0], lat: p[1], name: `Stop ${l.pts.length + 1}` }); } }
+function pickStop(pk: NonNullable<ReturnType<typeof get>['picking']>, p: LngLat) { if (pk.fx) { editFx(pk.layer, pk.fx, x => { x.v = { ...x.v, lng: p[0], lat: p[1] }; }); set({ picking: null, t: curScene().layers.find(l => l.id === pk.layer)?.start ?? 0, playing: true }); } else if (pk.area) { editLayer(pk.layer, (x: any) => { const r = !pk.at ? [] : x.geo?.type === 'Polygon' ? x.geo.coordinates[0] : x.geo?.coordinates ?? [], o = pk.at === 1 ? r.slice(0, 1) : r.length > 3 ? r.slice(0, -1) : [...r], n = [...o, p]; x.geo = n.length > 2 ? { type: 'Polygon', coordinates: [[...n, n[0]]] } : { type: 'LineString', coordinates: n.length > 1 ? n : [p, p] }; }); set({ picking: { ...pk, at: (pk.at === 1 ? 1 : pk.at) + 1 } }); } else if (pk.via) addVia(pk.layer, pk.at, p); else { const l = curScene().layers.find(x => x.id === pk.layer) as RouteLayer | undefined; if (!l) { set({ picking: null }); return; } addStop(l.id, { lng: p[0], lat: p[1], name: `Stop ${l.pts.length + 1}` }); } }
 /** Handles over the map for whatever is selected: stops and points of a journey, or a frame around a text or marker. */
 function Handles({ w, h }: { w: number; h: number }) {
-  const s = useStore(), l = curLayer(s); if (s.playing || !l || l.locked || s.t < l.start || s.t > l.start + l.dur) return null; const P = screen(s), k = 1080 / h, W = w * k, X = (q: { x: number; y: number }) => `translate(${q.x} ${q.y})`;
+  const s = useStore(), l = curLayer(s), mv = curMove(s); if (!s.playing && mv?.path && !mv.locked) return <PathHandles w={w} h={h} />; if (s.playing || !l || l.locked || s.t < l.start || s.t > l.start + l.dur) return null; const P = screen(s), k = 1080 / h, W = w * k, X = (q: { x: number; y: number }) => `translate(${q.x} ${q.y})`;
   const grab = (e: React.PointerEvent, f: (p: LngLat) => void) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); const r = live.stage!.el.getBoundingClientRect(); holdRoutes(true); drag(e, (_, __, v) => { const p = live.stage!.unproject((v.clientX - r.left - w / 2) * k, (v.clientY - r.top - h / 2) * k); if (p) f(p); }, () => holdRoutes(false)); };
   return <svg className="handles" viewBox={`${-W / 2} -540 ${W} 1080`} width={w} height={h}>
     {l.type === 'route' && l.legs?.map((g, i) => g.via?.map((v, j) => { const q = P(v); return q && <rect key={i + '-' + j} x="-8" y="-8" width="16" height="16" rx="3" transform={X(q) + ' rotate(45)'} onPointerDown={e => grab(e, p => editJourney(l.id, x => { x.legs![i].via![j] = p; }, `via${i}-${j}`))} onDoubleClick={() => editJourney(l.id, x => { x.legs![i].via!.splice(j, 1); if (!x.legs![i].via!.length) delete x.legs![i].via; })}><title>Drag to move. Double-click to remove.</title></rect>; }))}
@@ -45,6 +46,12 @@ function Handles({ w, h }: { w: number; h: number }) {
       return <g transform={`translate(${cx} ${cy}) rotate(${rot})`} className="frameh"><rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} className="fr" /><path d={`M0 ${-hh}V${-hh - 34}`} className="fr" /><circle r="9" cy={-hh - 42} data-handle="rot" onPointerDown={e => start(e, (x, y, x0, y0) => { let d = (Math.atan2(y, x) - Math.atan2(y0, x0)) * 180 / Math.PI; d = ((d + 540) % 360 + 360) % 360 - 180; setProp(l.id, prop(l.type, 'rot')!, Math.round((rot + d) * 2) / 2); })}><title>Drag to turn</title></circle>{[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => <rect key={a + ' ' + b} x={a * hw - 8} y={b * hh - 8} width="16" height="16" rx="3" data-handle="scale" onPointerDown={e => start(e, (x, y, x0, y0) => setProp(l.id, prop(l.type, 'scale')!, Math.max(.02, Math.round(sc * Math.hypot(x, y) / Math.max(1, Math.hypot(x0, y0)) * 200) / 200)))}><title>Drag to resize</title></rect>)}</g>; })()}
     {'lng' in l && (() => { const z = resolve(l, s.t) as Extract<Layer, { lng: number }>, q = P([z.lng, z.lat]); return q && <g transform={X(q)} className="cross"><path d="M-9 0H9M0-9V9" /></g>; })()}
   </svg>;
+}
+/** The curve a camera flies along: drag its ends, its handles and the place it looks at. */
+function PathHandles({ w, h }: { w: number; h: number }) {
+  const s = useStore(), m = curMove(s)!, p = m.path!, P = screen(s), k = 1080 / h, W = w * k, q = p.map(x => P(x)), aim = m.target && P([m.target.lng, m.target.lat]), grab = (f: (x: MotionClip, p: LngLat) => void, tag: string) => (e: React.PointerEvent) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); const r = live.stage!.el.getBoundingClientRect(); drag(e, (_, __, v) => { const n = live.stage!.unproject((v.clientX - r.left - w / 2) * k, (v.clientY - r.top - h / 2) * k); if (n) editMove(m.id, x => f(x, n), tag); }); };
+  const line = Array.from({ length: 61 }, (_, i) => P(curveAt(p, i / 60))).filter(x => !!x) as { x: number; y: number }[];
+  return <svg className="handles" viewBox={`${-W / 2} -540 ${W} 1080`} width={w} height={h}><path className="fr" d={line.map((a, i) => `${i ? 'L' : 'M'}${a.x} ${a.y}`).join('')} />{[[0, 1], [3, 2]].map(([a, b]) => q[a] && q[b] && <path key={a} className="fr" strokeDasharray="6 6" d={`M${q[a]!.x} ${q[a]!.y}L${q[b]!.x} ${q[b]!.y}`} />)}{q.map((z, i) => z && (i === 0 || i === 3 ? <circle key={i} r="12" transform={`translate(${z.x} ${z.y})`} data-path={i} onPointerDown={grab((x, n) => { x.path![i] = n; }, 'path' + i)}><title>{i ? 'End of the path' : 'Start of the path'}</title></circle> : <rect key={i} x="-9" y="-9" width="18" height="18" rx="3" transform={`translate(${z.x} ${z.y}) rotate(45)`} data-path={i} onPointerDown={grab((x, n) => { x.path![i] = n; }, 'path' + i)}><title>Bends the path</title></rect>))}{aim && <g className="cross" transform={`translate(${aim.x} ${aim.y})`}><circle r="16" onPointerDown={grab((x, n) => { x.target = { name: 'your point', lng: n[0], lat: n[1] }; }, 'look')}><title>The camera looks here</title></circle><path d="M-9 0H9M0-9V9" /></g>}</svg>;
 }
 export function Viewport() {
   const [box, size] = useSize<HTMLDivElement>(), host = useRef<HTMLDivElement>(null), veil = useRef<HTMLCanvasElement>(null), glow = useRef<HTMLCanvasElement>(null), asp = useStore(s => aspect(s));
@@ -130,6 +137,6 @@ function Hud() {
       {(!s.quick || dirty) && <button className={'keybtn' + (dirty ? ' hot' : '')} onClick={() => addKey()} title="Save this camera position on the timeline (K)"><Lozenge on={dirty} s={12} /><span>{dirty ? 'Set keyframe' : 'Keyframe'}</span></button>}
     </div>
     <label className="hud qual" title="Only for the preview. The exported film is always full quality."><span>Preview</span><select aria-label="Preview quality" value={s.quality} onChange={e => set({ quality: e.target.value as any })}><option value="auto">Auto</option><option value="full">Full</option><option value="half">Half</option><option value="quarter">Quarter</option></select></label>
-    {pick && <div className="hint live">{pick.via ? 'Click where the line should pass.' : 'Click the map to add a stop.'} <button onClick={() => set({ picking: null })}>Finish</button></div>}{s.nav && !pick && <div className="hint live">Looking around. Nothing is recorded. <button onClick={() => set({ nav: false, view: null })}>Back to the camera</button></div>}{dirty && !pick && <div className="hint">You moved the camera at {clock(s.t, s.project.fps)}. Set a keyframe to keep it, or press Esc to go back.</div>}
+    {s.trial && !pick && <div className="hint live trial">Trying {s.trial.name} <button onClick={() => endTrial(false)}>Cancel</button><button className="go" onClick={() => endTrial(true)}>Keep</button></div>}{pick && <div className="hint live">{pick.fx ? 'Click where it should start.' : pick.area ? 'Click the corners of your area, one after another.' : pick.via ? 'Click where the line should pass.' : 'Click the map to add a stop.'} <button onClick={() => set({ picking: null })}>Finish</button></div>}{s.nav && !pick && <div className="hint live">Looking around. Nothing is recorded. <button onClick={() => set({ nav: false, view: null })}>Back to the camera</button></div>}{dirty && !pick && <div className="hint">You moved the camera at {clock(s.t, s.project.fps)}. Set a keyframe to keep it, or press Esc to go back.</div>}
   </>;
 }

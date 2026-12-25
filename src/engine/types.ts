@@ -49,7 +49,7 @@ export interface MotionClip {
   id: string; name: string; kind: string; start: number; dur: number;
   /** The part of the movement this piece plays: it starts `src` seconds into a movement of `len` seconds. */ src: number; len: number;
   power: number; dir: 1 | -1; ease?: Ease; weight: number; /** Seconds to blend in, and to blend back out to the camera below. */ in: number; out: number;
-  target?: Aim; other?: Aim; route?: string; /** Values it arrives at. */ v: { zoom?: number; pitch?: number; turn?: number; rise?: number };
+  target?: Aim; other?: Aim; route?: string; /** A curve on the map: start, two handles, end. */ path?: LngLat[]; /** Values it arrives at. */ v: { zoom?: number; pitch?: number; turn?: number; rise?: number };
   /** Camera properties it is allowed to move. */ use: Channel[];
   /** Changes made by hand on top of it, in the time of the movement. */ adj?: Record<string, Track<any>>;
   hidden?: boolean; locked?: boolean; solo?: boolean; group?: string; tint?: string; row?: string;
@@ -69,7 +69,7 @@ interface LayerBase {
   color: string; hidden?: boolean; place?: string;
   locked?: boolean; solo?: boolean; group?: string; /** Colour label on the timeline. */ tint?: string; /** Pieces cut from one element share a row. */ row?: string;
   /** Seconds of the element hidden before this piece starts, and after it ends. A cut only changes these, never the animation. */ cutIn?: number; cutOut?: number;
-  fx?: Fx[];
+  fx?: Fx[]; /** Years in which it is shown, when the scene has a running year. */ era?: [number, number];
   opacity?: number; scale?: number; rot?: number; dx?: number; dy?: number; ax?: number; ay?: number;
   /** Keyframes by property, in scene time. A property without keys keeps its plain value. */
   anim?: Record<string, Track>;
@@ -79,7 +79,7 @@ export interface HighlightLayer extends LayerBase { type: 'highlight'; place: st
   /** Shape brought in from a file, or drawn by hand. */ geo?: GeoShape;
   progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; shadow?: number; /** Border colour, when it differs from the fill. */ lineColor?: string }
 export type FontId = 'archivo' | 'wide' | 'caslon' | 'kufi';
-export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag' }
+export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag'; /** A font installed on this computer, by name. */ family?: string }
 export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target' | 'ink' | 'kasbah' | 'rose' | 'seal'; size: number; text: string; style: TextStyle }
 export interface LabelLayer extends LayerBase { type: 'label'; lng: number; lat: number; text: string; sub: string; style: TextStyle }
 export type Transport = 'plane' | 'car' | 'bus' | 'moto' | 'bike' | 'walk' | 'train' | 'ship';
@@ -100,7 +100,7 @@ export interface RouteLayer extends LayerBase {
   head: Head; stops: boolean; ghost: boolean; style: TextStyle; icon?: string;
   progress?: number; glow?: number; dashShift?: number; headScale?: number; headRot?: number; headFade?: number; headShadow?: boolean; /** Share of the way that stays drawn behind the traveller. 0 keeps all of it. */ trail?: number;
 }
-export interface ImageLayer extends LayerBase { type: 'image'; lng: number; lat: number; src: string; ratio: number; size: number; caption: string }
+export interface ImageLayer extends LayerBase { type: 'image'; lng: number; lat: number; src: string; ratio: number; size: number; caption: string; /** Laid on the ground between these edges: west, south, east, north. */ bounds?: [number, number, number, number] }
 /** A drawn shape: a circle measured on the ground, or a flat shape in the frame. */
 export interface ShapeLayer extends LayerBase { type: 'shape'; lng: number; lat: number; form: 'circle' | 'rect' | 'line' | 'arrow'; km: number; w: number; h: number; stroke: number; fill: number }
 /** Changes the map, the air or the light for a while. */
@@ -109,13 +109,13 @@ export interface LookLayer extends LayerBase { type: 'look'; part: 'map' | 'air'
 export interface EffectLayer extends LayerBase { type: 'effect'; kind: 'bars' | 'tint' | 'flash' | 'blur' | 'grain' | 'vignette'; amount: number }
 export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer | ShapeLayer | LookLayer | EffectLayer;
 
-export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip' | 'zoom' | 'match' | 'pan' | 'orbit' | 'whip' | 'blur' | 'geo' | 'mask' | 'white' | 'earth' | 'through' | 'doc';
+export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip' | 'zoom' | 'match' | 'pan' | 'orbit' | 'whip' | 'blur' | 'geo' | 'mask' | 'white' | 'earth' | 'through' | 'doc' | 'inkspread' | 'fold' | 'page' | 'flyby';
 export interface Scene {
   id: string; name: string; dur: number; cam: CameraTracks; look: Look; layers: Layer[];
   /** How the film arrives in this scene from the one before. */
   trans: { kind: TransitionKind; dur: number; dir?: number; power?: number };
   /** Camera movements stacked on the camera, in any order. */ moves?: MotionClip[];
-  /** The named part of the film this scene belongs to. */ comp?: string;
+  /** The named part of the film this scene belongs to. */ comp?: string; /** A year that runs while the scene plays. */ year?: { from: number; to: number; show?: boolean };
   thumb?: string; marks?: { t: number; name: string }[]; groups?: { id: string; name: string; shut?: boolean }[];
 }
 /** A piece of sound on the film. Times are seconds of the whole film, not of a scene. The sound itself is kept once, under `file`. */
