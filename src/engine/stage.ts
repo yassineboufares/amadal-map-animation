@@ -44,7 +44,7 @@ export class Stage {
         if (this.strict && at && tl && (at === 'hd' || at.startsWith('st-'))) { this.lost.set(`${at}/${tl.z}/${tl.x}/${tl.y}`, { at, x: tl.x, y: tl.y, z: tl.z }); this.lostHost = /https?:\/\/([^/\s]+)|([a-z.]+\.[a-z]+) answered/.exec(s)?.slice(1).find(Boolean) ?? (at === 'hd' ? 'tiles.maps.eox.at' : 'tiles.openfreemap.org'); return; }
         if ((e as any).sourceId === 'hd' && ++this.hdFails > 5 && !this.hdOk) { net.hd = false; this.styleKey = ''; net.listeners.forEach(f => f()); this.refresh(); } if (this.errors.size < 40) this.errors.add(s); });
       m.on('sourcedata', e => { if (e.sourceId === 'hd' && e.tile && (e.tile as any).state === 'loaded') this.hdOk = true; });
-      m.on('render', () => { this.freshPatches(); this.paint(); this.onDraw?.(); });
+      m.on('render', () => { this.held = false; this.freshPatches(); this.paint(); this.onDraw?.(); });
       await new Promise<void>(r => m.once('style.load', () => r())); m.addLayer(this.air);
     })();
   }
@@ -54,7 +54,7 @@ export class Stage {
   /** The map is drawn slightly larger than the frame, because MapLibre can miss a sliver of tile at the very edge. */
   private bleed = 0; private k = 1;
   /** Copies the visible part of the map onto a canvas of any size. */
-  drawMap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, plain = false) { const c = this.map.getCanvas(), fx = c.width / (this.w / this.k + this.bleed * 2), m = this.bleed * fx, f = plain ? 'none' : (this.cur?.css ?? 'none').replace(/blur\(([\d.]+)px\)/, (_, x) => `blur(${(+x * h / 1080).toFixed(2)}px)`); if (f !== 'none') g.filter = f; g.drawImage(c, m, m, this.w / this.k * fx, this.h / this.k * fx, 0, 0, w, h); if (f !== 'none') g.filter = 'none'; }
+  drawMap(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, plain = false) { const c = this.held && this.kept ? this.kept : this.map.getCanvas(), fx = c.width / (this.w / this.k + this.bleed * 2), m = this.bleed * fx, f = plain ? 'none' : (this.cur?.css ?? 'none').replace(/blur\(([\d.]+)px\)/, (_, x) => `blur(${(+x * h / 1080).toFixed(2)}px)`); if (f !== 'none') g.filter = f; g.drawImage(c, m, m, this.w / this.k * fx, this.h / this.k * fx, 0, 0, w, h); if (f !== 'none') g.filter = 'none'; }
   /** The map always thinks the frame is 1080 high and only its sharpness changes, so lines, names and tiles are the same in the preview and in a 4K export. */
   size(w: number, h: number) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); if (w === this.w && h === this.h) return;
@@ -66,7 +66,7 @@ export class Stage {
   areaAt(x: number, y: number): string | null { const f = this.map.queryRenderedFeatures([x + this.w / this.k / 2 + this.bleed, y + 540 + this.bleed]).find(f => /^h-.*-(fill|line)$/.test(f.layer.id)); return f ? f.layer.id.replace(/^h-|-(fill|line)$/g, '') : null; }
   /** Shows one moment of one scene. `cam` overrides the timeline while the user is framing a shot. */
   show(project: Project, scene: Scene, prev: Scene | undefined, t: number, cam?: Cam | null) {
-    if (!this.map?.style) return; followBoundary(project.boundary); era.year = yearAt(scene, t);
+    if (!this.map?.style) return; this.held = false; followBoundary(project.boundary); era.year = yearAt(scene, t);
     const c = cam ?? sceneCam(scene, prev, t), look = lookAt(scene, t), soft = blurAt(scene, t), grade = gradeCss(look.grade), css = soft > .05 ? (grade === 'none' ? '' : grade + ' ') + `blur(${soft.toFixed(2)}px)` : grade; this.css = css; const ex = this.style(project, look, c); this.prev = prev;
     this.cur = { project, scene, t, look, css, cam: c, ground: groundAt(c.lng, c.lat) * ex * smooth(6.5, 9, c.zoom) };
     this.highlights(scene.layers, project.boundary, t); this.sheets(scene.layers, t); this.syncAir(); this.pose(); this.map.triggerRepaint();
@@ -182,7 +182,7 @@ export class Stage {
     const ramp = (c: string) => e >= .999 ? ['interpolate', ['linear'], ['line-progress'], 0, c, 1, c] : e <= .0005 ? ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)'] : ['step', ['line-progress'], c, e, 'rgba(0,0,0,0)'];
     set('line', 'line-gradient', ramp(edge)); set('line', 'line-width', wide); set('line', 'line-opacity', la); set('line', 'line-dasharray', l.dash === 'dashed' ? [2.2, 2.2] : undefined);
     const gw = Math.max(l.glow > 0 ? wide * 5 + 10 : 0, x?.glowW ?? 0, wide * 5 + 10); set('glow', 'line-gradient', ramp(x?.glowC ?? edge)); set('glow', 'line-width', gw); set('glow', 'line-blur', gw * .8); set('glow', 'line-opacity', Math.min(1, la * shine * .7)); set('shadow', 'line-opacity', la * (l.shadow ?? 0) * .8);
-    if (patch) { const c = this.cur!.cam; patch.draw(l, x!, ff, x!.hide ? 0 : la, use.border, c.zoom + Math.log2(Math.cos(c.lat * DEG))); const rec = this.patches.get(l.id)!; if (patch.dirty) { patch.dirty = false; rec.stale = true; } if (rec.stale) { const src = m.getSource(`h-${l.id}-p`) as any; if (src) src._playing = true; } }
+    if (patch) { const c = this.cur!.cam; patch.draw(l, x!, ff, x!.hide ? 0 : la, use.border, c.zoom + Math.log2(Math.cos(c.lat * DEG))); const rec = this.patches.get(l.id)!; if (patch.dirty) { patch.dirty = false; rec.stale = true; this.stirred = true; } if (rec.stale) { const src = m.getSource(`h-${l.id}-p`) as any; if (src) src._playing = true; } }
   }
   elev = (lng: number, lat: number) => { if (this.exag <= 0 || !this.cur || this.cur.cam.zoom < 4) return 0; return Math.max(0, this.map.queryTerrainElevation([lng, lat]) ?? 0); };
   private paint() {
@@ -194,16 +194,23 @@ export class Stage {
   syncAir() { if (!this.cur) return; const { look, cam, ground } = this.cur, S = this.k, w = this.w + this.bleed * 2 * S, h = this.h + this.bleed * 2 * S, k = h / this.h; this.air.state = { cam: { ...cam, zoom: cam.zoom - Math.log2(k), fov: 2 * Math.atan(Math.tan(cam.fov * DEG / 2) * k) / DEG }, ground: ground, w, h, amount: look.atmosphere, stars: look.stars, sun: look.sun, day: look.style !== 'dark', off: !!this.pass.clear || !!look.flat }; }
 
   // ---------- frame-accurate rendering
+  private lastSig = '';
+  private pending0() { return this.waiting > 0 || [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded(); }
   pending() { return this.waiting > 0 || this.streetIn && !this.streetLayers.length ? true : [...this.hl.values()].some(x => !x.ready) || !this.map.loaded() || !this.map.areTilesLoaded(); }
   /** Draws the current moment and waits until every tile it needs has arrived. When all is ready the map is drawn once.
       It gives up only after `quiet` ms of waiting without anything new. Time the computer spends drawing does not count, so a slow computer or connection still gets a whole picture. */
+  // While camera and map stay as they are, only the elements on top are drawn again. A title over a resting map then costs almost nothing.
+  private kept: HTMLCanvasElement | null = null; private held = false; private keptFor = ''; private stirred = true;
+  private resting() { const { cam, look, project } = this.cur!; return JSON.stringify([cam, look, project.boundary, this.w, this.h, this.pass.bare, this.pass.clear, !!this.pass.only]); }
+  private keep(sig: string) { const c = this.map.getCanvas(), k = this.kept ??= document.createElement('canvas'); if (k.width !== c.width || k.height !== c.height) { k.width = c.width; k.height = c.height; } const g = k.getContext('2d')!; g.globalCompositeOperation = 'copy'; g.drawImage(c, 0, 0); this.keptFor = sig; this.stirred = false; }
   async settle(quiet = 15000, most = 300000) {
+    this.held = false; const sig = this.cur && !this.pass.clear && !this.pass.only ? this.resting() : ''; if (sig && sig === this.keptFor && !this.stirred && !(this.map.style as any)._changed && !this.pending0()) { this.held = true; this.paint(); return true; }
     let idle = 0; const t0 = performance.now(), heard = (e: any) => { if (e.tile || e.type === 'error') idle = 0; }, off = () => { this.map.off('data', heard); this.map.off('error', heard); }; this.map.on('data', heard); this.map.on('error', heard);
     const missing = () => this.waiting > 0 || [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
     // The map is drawn again only once what it asked for is there. Every picture that arrives would otherwise start a drawing of its own, and a slow machine never catches up.
     const m = this.map as any, repaint = m.triggerRepaint, end = (ok: boolean) => { off(); m.triggerRepaint = repaint; return ok; }; m.triggerRepaint = () => {}; m._frameRequest?.abort?.(); m._frameRequest = null;
     for (;;) {
-      const before = missing(); this.map.redraw(); if (!before && !this.pending()) return end(true);
+      const before = missing(); this.map.redraw(); if (!before && !this.pending()) { if (sig && this.lastSig === sig) this.keep(sig); this.lastSig = sig; return end(true); }
       const t = performance.now(); if (idle > quiet || t - t0 > most) return end(false); if (this.pending()) { await tick(8); while (missing() && performance.now() - t < 1500) await tick(20); if (missing()) await this.drained(20); idle += Math.min(400, performance.now() - t); }
     }
   }
