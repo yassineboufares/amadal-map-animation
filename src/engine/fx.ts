@@ -144,7 +144,7 @@ export const FX: FxKind[] = [
   { id: 'wake', name: 'Bow waves', for: R, side: 'loop', dur: 0, part: 'behind', ctl: [C('len', 'Length', .03, .8, .01, .3)] },
   { id: 'convoy', name: 'Convoy', for: R, side: 'loop', dur: 0, part: 'group', ctl: [C('n', 'Vehicles', 2, 9, 1, 4), C('gap', 'Distance', .01, .2, .005, .065)] },
   { id: 'dust', name: 'Dust', for: R, side: 'loop', dur: 0, part: 'behind', colors: 1, ctl: [C('len', 'Length', .03, .6, .01, .2)] },
-  { id: 'caravan', name: 'Caravan', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('n', 'Camels', 1, 12, 1, 5), C('gap', 'Distance', .01, .2, .002, .055)] },
+  { id: 'caravan', name: 'Caravan', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('n', 'Camels', 1, 12, 1, 5), C('gap', 'Distance', .01, .2, .002, .075)] },
   { id: 'voyage', name: 'Sea voyage', for: R, side: 'loop', dur: 0, part: 'behind', colors: 1 },
   { id: 'campaign', name: 'Advancing arrow', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('width', 'Width', 2, 24, .5, 9)] },
   { id: 'sketch', name: 'Drawn with a pen', for: M, side: 'in', dur: 1.8, ease: 'inout', part: 'scale', sides: both },
@@ -228,11 +228,11 @@ export const hasFx = (l: Layer, k: string) => active(l).find(f => f.k === k);
 // ---------- presets
 export interface Preset { id: string; cat: Cat; name: string; note: string; fx: (l?: Layer) => Fx[]; /** Plain values it sets on the element. */ set?: (l: any) => void; /** Travels it suits. Without it, all. */ by?: ('air' | 'road' | 'rail' | 'sea')[]; /** Goes on every element of this kind, one after another. */ all?: boolean }
 const P = (cat: Cat, id: string, name: string, note: string, fx: Preset['fx'], set?: Preset['set'], by?: Preset['by']): Preset => ({ id, cat, name, note, fx, set, by });
-const F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((g: any) => { if (g.src === 'flight' || h === 'none') g.head = h; }); }, lines = (l: any, x: any) => { Object.assign(l, x); l.legs?.forEach((g: any) => { for (const k of ['width', 'color', 'dash', 'height']) if (k in x) delete g[k]; }); };
+const land = (l: any) => { if (!l.legs && (l.head === 'plane' || l.head === 'paper')) l.head = 'car'; }, F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((g: any) => { if (g.src === 'flight' || h === 'none') g.head = h; }); }, lines = (l: any, x: any) => { Object.assign(l, x); l.legs?.forEach((g: any) => { for (const k of ['width', 'color', 'dash', 'height']) if (k in x) delete g[k]; }); };
 const plane = (l: any) => { if (l.head === 'none' || l.head === 'dot' || l.head === 'paper') heads(l, 'plane'); };
 const plainText = (l: any) => { l.style.look = 'plain'; };
 const line3 = (l: any) => { l.line = Math.max(3.5, l.line); l.fill = Math.min(l.fill, .12); l.dim = 0; }, full = (l: any) => { l.fill = Math.max(.5, l.fill); }, calm = (l: any) => { l.dim = 0; l.fill = Math.min(l.fill, .08); l.glow = Math.min(l.glow, .3); l.line = Math.min(l.line, 2.5); };
-const air = (l: any) => { lines(l, { dash: 'solid', trail: 0, height: .55, glow: .6 }); l.ghost = false; plane(l); }, still = (l: any) => { lines(l, { dash: 'solid', trail: 0, glow: .3 }); l.ghost = false; }, old = (l: any) => { lines(l, { color: '#5a2a16', glow: 0, trail: 0, width: 5, height: 0 }); l.ghost = false; oldName(l); }, oldName = (l: any) => { l.style = { ...l.style, font: /[\u0600-\u06ff]/.test(l.text ?? '') ? 'kufi' : 'caslon', look: 'plain', caps: false, tracking: .02 }; };
+const air = (l: any) => { lines(l, { dash: 'solid', trail: 0, height: .55, glow: .6 }); l.ghost = false; plane(l); }, still = (l: any) => { land(l); lines(l, { dash: 'solid', trail: 0, glow: .3 }); l.ghost = false; }, old = (l: any) => { lines(l, { color: '#5a2a16', glow: 0, trail: 0, width: 5, height: 0 }); l.ghost = false; oldName(l); }, oldName = (l: any) => { l.style = { ...l.style, font: /[\u0600-\u06ff]/.test(l.text ?? '') ? 'kufi' : 'caslon', look: 'plain', caps: false, tracking: .02 }; };
 export const PRESETS: Preset[] = [
   P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
   P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),

@@ -1,7 +1,7 @@
 /* Offline world pack: map tiles stored in a few .bin files, so nothing here needs a tile server. */
 import { addProtocol } from 'maplibre-gl';
 
-const BASE = new URL('./pack/', document.baseURI).href;
+const BASE = new URL('./pack/', typeof document === 'undefined' ? 'http://localhost/' : document.baseURI).href;
 export const packUrl = (f: string) => BASE + f;
 /** Some hosts only serve common web file types. `npm run build:text` stores the same packs as text for them. */
 const TEXT = import.meta.env.VITE_PACK === 'text';

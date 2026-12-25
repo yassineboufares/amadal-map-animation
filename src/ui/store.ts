@@ -222,8 +222,8 @@ export const toggleMove = (id: string, k: 'hidden' | 'locked' | 'solo') => editS
 /** Turns movements into ordinary keyframes that give the same picture. */
 export function toKeys(ids: string[]) { editScene(x => bake(x, ids)); set({ sel: { kind: 'camera' }, picked: [], expanded: [...new Set([...get().expanded, 'cam'])] }); toast('The movement is now keyframes on the camera.'); }
 
-/** Tries something from the library. Choosing another one first takes the last one back; Cancel leaves the project exactly as it was. */
-export function audition(name: string, act: () => void) { const t = get().trial; if (t && get().project === t.after) undo(); const before = get().project; act(); const after = get().project; set({ trial: after !== before ? { name, before, after } : null }); }
+/** Tries something from the library. Cancel leaves the project exactly as it was before; choosing the next one keeps this one, so that animations can be stacked. */
+export function audition(name: string, act: () => void) { const before = get().project; act(); const after = get().project; set({ trial: after !== before ? { name, before, after } : null }); }
 export function endTrial(keep: boolean) { const t = get().trial; if (t && !keep && get().project === t.after) { undo(); set({ playing: false }); } set({ trial: null }); }
 /** Starts an area drawn by hand. Every click on the map adds a corner. */
 export function drawArea() { const s = get(), sc = curScene(s), a = s.t > sc.dur - .5 ? 0 : s.t, l = D.highlight('', 'My area', a, sc.dur - a, { geo: { type: 'LineString', coordinates: [[curCam(s).lng, curCam(s).lat], [curCam(s).lng, curCam(s).lat]] }, dim: 0 }); addLayer(l); set({ picking: { layer: l.id, at: 0, area: true } }); }
