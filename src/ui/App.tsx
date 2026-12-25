@@ -112,5 +112,6 @@ export function App() {
 // a small door for automated checks
 Object.assign(window, { amadal: { get, set, live, search, place, fitZoom, flyView, curCam, curScene, settleView, goScene, asked, findRoute, store, zipSink, TEMPLATES, PRESETS, withPreset, D } });
 // the export code only loads when it is needed
+(window as any).amadal.fx = () => import('../engine/fx');
 (window as any).amadal.stage = () => import('../engine/stage').then(m => m.Stage);
 for (const n of ['exportFilm', 'exportStill', 'outSize', 'checkFilm', 'bestFormat'] as const) (window as any).amadal[n] = (...a: any[]) => import('../engine/exporter').then(m => (m[n] as any)(...a));

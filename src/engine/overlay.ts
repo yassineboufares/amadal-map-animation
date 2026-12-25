@@ -1,10 +1,12 @@
 /* Labels, markers, routes and images, drawn in 2D over the map at any resolution. */
 import { sheetOver, sheetUnder } from './paper';
+import type { Feature } from 'geojson';
+import { borders, focus, type Ground } from './trace';
 import type { Cam, EffectLayer, Fx, Head, Layer, LngLat, Look, RouteLayer, ShapeLayer, TextStyle } from './types';
 import { clamp, lifeDur, lifeStart } from './types';
 import { DEG, RE, attach, flatProjector, heading, projector, radiusPx, type Projector } from './camera';
 import { ahead, arcHeight, arrival, locate, lod, along, progressAt, routeAt, routePath, type Part } from './routes';
-import { active, fxV, hasFx, phaseOf, pose, roundOf, springy, warp, type Pose } from './fx';
+import { active, area, fxV, hasFx, phaseOf, pose, roundOf, springy, warp, type Pose } from './fx';
 import { resolve } from './props';
 import './motion';   // tells the camera how to run its movements
 
@@ -32,13 +34,14 @@ const rgba = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16);
 const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) / 255; };
 
 type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export interface DrawCtx { g: G; w: number; h: number; cam: Cam; ground: number; elev: (lng: number, lat: number) => number; t: number; lightMap: boolean; flat?: boolean; /** Given when the whole picture is drawn, for what belongs to the map itself. */ look?: Look; selected?: string | null; only?: (l: Layer) => boolean; part?: 'line' | 'head' | 'names' }
+export interface DrawCtx { g: G; w: number; h: number; cam: Cam; ground: number; elev: (lng: number, lat: number) => number; t: number; lightMap: boolean; flat?: boolean; /** Outline of a highlighted area. */ shape?: (id: string) => Feature | undefined; /** Copies the map as it is on screen. */ map?: (g: CanvasRenderingContext2D) => void; /** Given when the whole picture is drawn, for what belongs to the map itself. */ look?: Look; selected?: string | null; only?: (l: Layer) => boolean; part?: 'line' | 'head' | 'names' }
 
 export function draw(c: DrawCtx, layers: Layer[]) {
   const { g, w, h } = c, S = h / 1080, m = Math.min(w, h) / 1080 / S, P = (c.flat ? flatProjector : projector)(c.cam, c.ground);   // m keeps type a steady size in tall frames
   g.save(); g.translate(w / 2, h / 2); g.scale(S, S); g.lineCap = g.lineJoin = 'round';
   const now = visible(layers).filter(l => (!c.only || c.only(l)) && c.t >= l.start - 1e-6 && c.t < l.start + l.dur).map(l => resolve(l, c.t)).reverse();   // the top row of the timeline is drawn last
-  if (c.look?.deco) { sheetUnder(g, c.cam, P, w / S, 1080, c.look); sheetOver(g, c.cam, w / S, 1080, c.look); }
+  if (c.look?.deco) sheetUnder(g, c.cam, P, w / S, 1080, c.look); areas(c, P, now, S);
+  if (c.look?.deco) sheetOver(g, c.cam, w / S, 1080, c.look);
   for (const l of now) if (l.type === 'route') route(c, P, l, phase(l, c.t), m);
   for (const l of now) {
     if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect') continue;
@@ -75,6 +78,13 @@ export function draw(c: DrawCtx, layers: Layer[]) {
   g.restore(); for (const l of now) if (l.type === 'effect') { const p = phase(l, c.t); if (p.on) effect(g, w, h, l, p, c.t); }
 }
 
+let copy: HTMLCanvasElement | null = null;
+/** Borders and focus of highlighted areas, under all text and routes. */
+function areas(c: DrawCtx, P: Projector, now: Layer[], S: number) {
+  const run = now.flatMap(l => { if (l.type !== 'highlight') return []; const p = phase(l, c.t), x = p.on ? area(l, c.t) : null, f = c.shape?.(l.id); return x && f && (x.own.length || x.rest.length) ? [{ l, x, f, a: p.a }] : []; }); if (!run.length) return; let have = false;
+  const W = c.w / S, gr: Ground = { g: c.g, W, S, t: c.t, P, elev: c.elev, zoom: c.cam.zoom, flat: c.flat, pic: () => { if (!c.map) return null; if (have) return copy; copy ??= document.createElement('canvas'); if (copy.width !== c.w || copy.height !== c.h) { copy.width = c.w; copy.height = c.h; } const g = copy.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.w, c.h); c.map(g); if (c.look?.deco) { g.translate(c.w / 2, c.h / 2); g.scale(S, S); sheetUnder(g, c.cam, P, W, 1080, c.look); } have = true; return copy; } };
+  for (const r of run) focus(gr, r.l, r.f, r.x, r.a); for (const r of run) borders(gr, r.l, r.f, r.x, r.a * r.x.line);
+}
 // ---------- parts of the animations
 /** Uncovers an element from one side. */
 function cover(g: G, k: Pose['masks'][number], w: number, h: number, l: Layer) {

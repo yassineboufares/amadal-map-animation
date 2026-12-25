@@ -4,13 +4,14 @@ import { clamp, lifeDur, lifeStart, uid } from './types';
 import { bezier, copyEase, ease, segCurve } from './anim';
 import { arrival, travelMode } from './routes';
 
-export type Cat = 'camera' | 'route' | 'highlight' | 'text' | 'marker' | 'transition';
+export type Cat = 'camera' | 'route' | 'flight' | 'border' | 'fill' | 'focus' | 'history' | 'highlight' | 'text' | 'marker' | 'transition';
 export type Ctl = { id: string; name: string; min: number; max: number; step: number; def: number; unit?: string };
 /** `part` says what an animation works on, so that two that would fight over the same thing replace each other. */
-export interface FxKind { id: string; name: string; for: Layer['type'][]; side: FxSide; dur: number; every?: number; ease?: string; part: string; dir?: 'angle' | 'turn'; colors?: 1 | 2; ctl?: Ctl[]; sides?: FxSide[] }
+export interface FxKind { id: string; name: string; for: Layer['type'][]; side: FxSide; dur: number; every?: number; ease?: string; part: string; dir?: 'angle' | 'turn'; colors?: 1 | 2; ctl?: Ctl[]; sides?: FxSide[]; /** Can start at a place picked on the map. */ pick?: boolean; /** Kept for older projects, no longer offered. */ old?: boolean }
 const C = (id: string, name: string, min: number, max: number, step: number, def: number, unit = ''): Ctl => ({ id, name, min, max, step, def, unit });
 const T: Layer['type'][] = ['label', 'marker'], M: Layer['type'][] = ['marker'], A: Layer['type'][] = ['label', 'marker', 'image', 'shape'], H: Layer['type'][] = ['highlight'], R: Layer['type'][] = ['route'];
 const both: FxSide[] = ['in', 'out'];
+const WIDE = C('width', 'Width', .2, 4, .05, 1, '×');
 export const FX: FxKind[] = [
   // text, points, pictures and shapes
   { id: 'fade', name: 'Fade', for: [...A, 'highlight', 'route'], side: 'in', dur: .8, ease: 'inout', part: 'alpha', sides: both },
@@ -35,7 +36,45 @@ export const FX: FxKind[] = [
   { id: 'ripple', name: 'Ripple', for: M, side: 'in', dur: 1.8, ease: 'out', part: 'ripple', colors: 1, ctl: [C('size', 'Size', .5, 8, .1, 3)] },
   { id: 'lock', name: 'Target lock', for: M, side: 'in', dur: 1.2, ease: 'cinematic', part: 'lock', colors: 1, sides: both, ctl: [C('size', 'Size', .5, 6, .1, 1.5)] },
   // areas
-  { id: 'draw', name: 'Border', for: H, side: 'in', dur: 2, ease: 'cinematic', part: 'border', sides: both },
+  { id: 'trace', name: 'Border drawn from a place', for: H, side: 'in', dur: 2.4, ease: 'cinematic', part: 'border', sides: both, pick: true, ctl: [C('from', 'Trim start', 0, 1, .01, 0), C('to', 'Trim end', 0, 1, .01, 1), C('offset', 'Offset', -1, 1, .01, 0), WIDE, C('dash', 'Dash', 0, 12, .5, 0)] },
+  { id: 'dual', name: 'Border in two directions', for: H, side: 'in', dur: 2.6, ease: 'cinematic', part: 'border', sides: both, pick: true, colors: 1, ctl: [C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'multi', name: 'Border from many points', for: H, side: 'in', dur: 2.2, ease: 'inout', part: 'border', sides: both, pick: true, colors: 1, ctl: [C('n', 'Points', 2, 16, 1, 6), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'inkline', name: 'Ink border', for: H, side: 'in', dur: 3, ease: 'inout', part: 'border', sides: both, pick: true, ctl: [C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'gather', name: 'Border pieces gather', for: H, side: 'in', dur: 2, ease: 'linear', part: 'border', sides: both, ctl: [C('n', 'Pieces', 4, 60, 1, 22), C('far', 'Distance', 50, 900, 10, 380, 'px'), WIDE] },
+  { id: 'beads', name: 'Dotted border', for: H, side: 'in', dur: 2.6, ease: 'inout', part: 'border', sides: both, pick: true, ctl: [C('gap', 'Distance', 1.5, 12, .1, 3.2), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'twin', name: 'Two opposite lines', for: H, side: 'in', dur: 2.8, ease: 'cinematic', part: 'border', sides: both, pick: true, colors: 1, ctl: [C('gap', 'Distance', 2, 30, .5, 7, 'px'), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'hachure', name: 'Hatched border', for: H, side: 'in', dur: 2.8, ease: 'inout', part: 'border', sides: both, pick: true, ctl: [C('far', 'Length', 5, 80, 1, 24, 'px'), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'ribbon', name: 'Atlas band', for: H, side: 'in', dur: 2.6, ease: 'cinematic', part: 'border', sides: both, pick: true, colors: 1, ctl: [C('dash', 'Block', 6, 80, 1, 26, 'px'), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'fromcircle', name: 'Circle becomes border', for: H, side: 'in', dur: 2.2, ease: 'cinematic', part: 'border', sides: both, ctl: [WIDE] },
+  { id: 'scanline', name: 'Scanned border', for: H, side: 'in', dur: 2.4, ease: 'linear', part: 'border', sides: both, dir: 'angle', colors: 1, ctl: [WIDE] },
+  { id: 'survey', name: 'Rough to exact', for: H, side: 'in', dur: 3, ease: 'linear', part: 'border', sides: both, pick: true, colors: 1, ctl: [WIDE] },
+  { id: 'electric', name: 'Electric border', for: H, side: 'in', dur: .6, ease: 'linear', part: 'border', sides: both, colors: 1, ctl: [WIDE] },
+  { id: 'ants', name: 'Marching dashes', for: H, side: 'loop', dur: 0, every: .6, part: 'border', ctl: [C('dash', 'Dash', 1, 12, .5, 3), WIDE] },
+  { id: 'runner', name: 'Light around the border', for: H, side: 'loop', dur: 0, every: 4, part: 'runner', pick: true, colors: 1, ctl: [C('len', 'Length', .03, .6, .01, .2), C('n', 'Lights', 1, 6, 1, 1), C('offset', 'Offset', -1, 1, .01, 0), WIDE] },
+  { id: 'echo', name: 'Contours spread out', for: H, side: 'loop', dur: 0, every: 3.2, part: 'echo', colors: 1, ctl: [C('n', 'Contours', 1, 6, 1, 3), C('far', 'Distance', 20, 260, 5, 90, 'px'), WIDE] },
+  // fills that follow the shape
+  { id: 'spread', name: 'Spreads from a place', for: H, side: 'in', dur: 2.6, ease: 'inout', part: 'fill', sides: both, pick: true, colors: 1, ctl: [C('soft', 'Soft edge', 0, 1, .05, .2), C('front', 'Bright front', 0, 1, .05, .6), C('rough', 'Uneven', 0, 3, .05, .5)] },
+  { id: 'ink', name: 'Ink soaks in', for: H, side: 'in', dur: 3, ease: 'out', part: 'fill', sides: both, pick: true, ctl: [C('soft', 'Soft edge', 0, 1, .05, .12), C('front', 'Wet edge', 0, 1, .05, 0), C('rough', 'Uneven', 0, 3, .05, 1.6)] },
+  { id: 'inward', name: 'From the border inwards', for: H, side: 'in', dur: 2, ease: 'inout', part: 'fill', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .25), C('front', 'Bright front', 0, 1, .05, .3)] },
+  { id: 'mosaic', name: 'Tiles', for: H, side: 'in', dur: 2, ease: 'linear', part: 'fill', sides: both, ctl: [C('cell', 'Tile', 12, 120, 1, 34, 'px'), C('soft', 'Soft edge', 0, 1, .05, .1), C('front', 'Flash', 0, 1, .05, .8)] },
+  { id: 'spiral', name: 'Spiral', for: H, side: 'in', dur: 2.6, ease: 'inout', part: 'fill', sides: both, ctl: [C('n', 'Turns', 2, 14, 1, 6), C('soft', 'Soft edge', 0, 1, .05, .04), C('front', 'Bright front', 0, 1, .05, .5)] },
+  { id: 'terrain', name: 'Climbs the mountains', for: H, side: 'in', dur: 3, ease: 'inout', part: 'fill', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .12), C('front', 'Bright front', 0, 1, .05, .5)] },
+  { id: 'dots', name: 'Halftone dots', for: H, side: 'in', dur: 2.2, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('cell', 'Dot', 6, 60, 1, 20, 'px')] },
+  { id: 'brush', name: 'Painted', for: H, side: 'in', dur: 2.8, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('n', 'Strokes', 3, 24, 1, 9)] },
+  { id: 'hatch', name: 'Pencil hatching', for: H, side: 'in', dur: 2.6, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('gap', 'Distance', 4, 40, 1, 11, 'px'), C('cross', 'Crossed', 0, 1, 1, 1)] },
+  { id: 'curtain', name: 'Strips from both ends', for: H, side: 'in', dur: 1.8, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('n', 'Strips', 3, 40, 1, 14)] },
+  // the map around an area
+  { id: 'desat', name: 'Rest loses colour', for: H, side: 'in', dur: 1.2, ease: 'inout', part: 'rest', sides: both, ctl: [C('much', 'Amount', 0, 1, .05, 1)] },
+  { id: 'mono', name: 'Rest in one colour', for: H, side: 'in', dur: 1.2, ease: 'inout', part: 'rest', sides: both, colors: 1 },
+  { id: 'restblur', name: 'Rest out of focus', for: H, side: 'in', dur: 1.3, ease: 'inout', part: 'rest', sides: both, ctl: [C('size', 'Blur', 4, 80, 1, 34, 'px')] },
+  { id: 'pixels', name: 'Rest breaks into squares', for: H, side: 'in', dur: 1.4, ease: 'inout', part: 'rest', sides: both, ctl: [C('size', 'Square', 6, 90, 1, 38, 'px')] },
+  { id: 'isolate', name: 'Cut out of paper', for: H, side: 'in', dur: 1.2, ease: 'inout', part: 'rest', sides: both, colors: 1 },
+  { id: 'spot', name: 'Spotlight', for: H, side: 'in', dur: 1.6, ease: 'inout', part: 'rest', sides: both, dir: 'angle', ctl: [C('size', 'Size', .6, 3, .05, 1.15)] },
+  { id: 'iris', name: 'Closing circle', for: H, side: 'in', dur: 1.5, ease: 'cinematic', part: 'rest', sides: both, colors: 1, ctl: [C('size', 'Size', .6, 3, .05, 1.12)] },
+  { id: 'lift', name: 'Lifted piece', for: H, side: 'in', dur: 1.4, ease: 'cinematic', part: 'rest', sides: both, colors: 1, ctl: [C('far', 'Height', 5, 160, 1, 46, 'px')] },
+  { id: 'lens', name: 'Magnifying glass', for: H, side: 'in', dur: 1.3, ease: 'cinematic', part: 'rest', sides: both, colors: 1, ctl: [C('size', 'Size', 120, 1000, 10, 520, 'px'), C('zoom', 'Magnifies', 1, 4, .05, 1.8), C('x', 'Across', -1, 1, .01, 0), C('y', 'Up', -1, 1, .01, 0)] },
+  { id: 'frame', name: 'Target frame', for: H, side: 'in', dur: 1.2, ease: 'cinematic', part: 'rest', sides: both, colors: 1 },
+  { id: 'draw', name: 'Border', for: H, side: 'in', dur: 2, ease: 'cinematic', part: 'border', sides: both, old: true },
   { id: 'fillup', name: 'Fill rises', for: H, side: 'in', dur: 2, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('wave', 'Wave', 0, 1, .05, .4), C('soft', 'Soft edge', 0, 1, .05, .15)] },
   { id: 'center', name: 'From the centre', for: H, side: 'in', dur: 1.6, ease: 'cinematic', part: 'fill', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .25), C('x', 'Centre across', -1, 1, .05, 0), C('y', 'Centre up', -1, 1, .05, 0)] },
   { id: 'wipe', name: 'Wipe', for: H, side: 'in', dur: 1.4, ease: 'inout', part: 'fill', dir: 'angle', sides: both, ctl: [C('soft', 'Soft edge', 0, 1, .05, .1)] },
@@ -69,7 +108,7 @@ export const FX: FxKind[] = [
 ];
 const byId = new Map(FX.map(f => [f.id, f]));
 export const fxKind = (k: string) => byId.get(k)!;
-export const fxFor = (t: Layer['type']) => FX.filter(f => f.for.includes(t));
+export const fxFor = (t: Layer['type']) => FX.filter(f => f.for.includes(t) && !f.old);
 export const fxV = (f: Fx, id: string) => f.v?.[id] ?? fxKind(f.k).ctl?.find(c => c.id === id)?.def ?? 0;
 export function makeFx(k: string, x: Partial<Fx> = {}): Fx { const q = byId.get(k)!; return { id: uid(), k, name: q.name, side: q.side, at: 0, dur: q.dur, power: 1, ...(q.every ? { every: q.every } : {}), ...(q.ease ? { ease: ease(q.ease) } : {}), ...x }; }
 
@@ -113,9 +152,10 @@ export function pose(l: Layer, t: number): Pose | null {
   return p;
 }
 /** What the animations of an area add up to. `paint` lists reveals and fills that are drawn as a picture lying on the ground. */
-export interface Area { fill: number; line: number; draw: number; glow: number; glowW: number; glowC?: string; dim: number | null; up: number; wide: number; edge: number; paint: { f: Fx; u: number; n: number | null }[]; scale: number }
+export interface Area { fill: number; line: number; draw: number; glow: number; glowW: number; glowC?: string; dim: number | null; up: number; wide: number; edge: number; paint: { f: Fx; u: number; n: number | null }[]; scale: number; /** Borders drawn over the map. */ own: Run[]; /** What happens to the map around it. */ rest: Run[]; /** The map's own border steps aside. */ hide: boolean }
+export interface Run { f: Fx; u: number; n: number | null; x: number }
 export function area(l: HighlightLayer, t: number): Area | null {
-  const fx = active(l); if (!fx.length) return null; const p: Area = { fill: 1, line: 1, draw: 1, glow: 0, glowW: 0, dim: null, up: 0, wide: 1, edge: 0, paint: [], scale: 1 };
+  const fx = active(l); if (!fx.length) return null; const p: Area = { fill: 1, line: 1, draw: 1, glow: 0, glowW: 0, dim: null, up: 0, wide: 1, edge: 0, paint: [], scale: 1, own: [], rest: [], hide: false };
   for (const f of fx) {
     const e = f.side === 'loop' ? 1 : phaseOf(f, l, t), x = f.side === 'loop' ? 1 : phaseOf(f, l, t, true), k = f.power, n = f.side === 'loop' ? roundOf(f, l, t) : null, v = (id: string) => fxV(f, id);
     switch (f.k) {
@@ -126,7 +166,7 @@ export function area(l: HighlightLayer, t: number): Area | null {
       case 'raise': p.up += v('km') * k * e; break;
       case 'focus': p.dim = Math.max(p.dim ?? 0, v('dim') * Math.min(1.5, k) * e); p.edge += v('edge') * k * e; break;
       case 'pop': p.scale *= Math.max(0, 1 + (springy(x) - 1) * Math.min(1.5, k)); p.paint.push({ f, u: x, n }); break;
-      default: p.paint.push({ f, u: e, n });
+      default: { const part = fxKind(f.k).part, run = { f, u: e, n, x }; if (part === 'border' || part === 'runner' || part === 'echo') { p.own.push(run); if (part === 'border') p.hide = true; } else if (part === 'rest') p.rest.push(run); else p.paint.push({ f, u: e, n }); }
     }
   }
   return p;
@@ -146,6 +186,7 @@ export interface Preset { id: string; cat: Cat; name: string; note: string; fx: 
 const P = (cat: Cat, id: string, name: string, note: string, fx: Preset['fx'], set?: Preset['set'], by?: Preset['by']): Preset => ({ id, cat, name, note, fx, set, by });
 const F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((g: any) => { if (g.src === 'flight' || h === 'none') g.head = h; }); }, lines = (l: any, x: any) => { Object.assign(l, x); l.legs?.forEach((g: any) => { for (const k of ['width', 'color', 'dash', 'height']) if (k in x) delete g[k]; }); };
 const plane = (l: any) => { if (l.head === 'none' || l.head === 'dot' || l.head === 'paper') heads(l, 'plane'); };
+const line3 = (l: any) => { l.line = Math.max(3.5, l.line); l.fill = Math.min(l.fill, .12); l.dim = 0; }, full = (l: any) => { l.fill = Math.max(.5, l.fill); }, calm = (l: any) => { l.dim = 0; l.fill = Math.min(l.fill, .08); l.glow = Math.min(l.glow, .3); l.line = Math.min(l.line, 2.5); };
 export const PRESETS: Preset[] = [
   P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
   P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
@@ -163,21 +204,55 @@ export const PRESETS: Preset[] = [
   P('route', 'r-radar', 'Radar departure and arrival', 'A radar ring opens at both ends', () => [F('radarA'), F('radarB')]),
   P('route', 'r-doc', 'Minimal documentary', 'A hairline and a small dot, nothing else', () => [F('fade', { dur: .6 })], l => { lines(l, { width: 2, glow: 0, dash: 'solid', height: .18, color: '#FFFFFF', trail: 0 }); heads(l, 'dot'); l.headScale = .45; l.ghost = false; if (l.style) l.style.look = 'plain'; }),
 
-  P('highlight', 'h-fade', 'Fade in', 'Border and fill appear together', () => [F('fade', { dur: 1.2 })]),
-  P('highlight', 'h-draw', 'Border draw', 'The border is drawn around the area', () => [F('draw')]),
-  P('highlight', 'h-fill', 'Progressive fill', 'Colour rises like water', () => [F('fillup')]),
-  P('highlight', 'h-center', 'Centre expansion', 'Grows out from the middle', () => [F('center')]),
-  P('highlight', 'h-wipe', 'Directional wipe', 'A straight edge uncovers it', () => [F('wipe', { dir: 0 })]),
-  P('highlight', 'h-pulse', 'Pulse', 'Fill and border beat gently', () => [F('fade', { dur: .6 }), F('beat')]),
-  P('highlight', 'h-neon', 'Glowing outline', 'The border switches on like neon', () => [F('neon')], l => { l.line = Math.max(3, l.line); }),
-  P('highlight', 'h-radar', 'Radar reveal', 'A turning beam uncovers it', () => [F('sweep')]),
-  P('highlight', 'h-block', '3D extrusion', 'The area rises out of the map', () => [F('raise')], l => { l.fill = Math.max(.45, l.fill); }),
-  P('highlight', 'h-gradient', 'Gradient sweep', 'Two colours drift across it', () => [F('fade', { dur: .8 }), F('gradient', { dir: 30 })], l => { l.fill = Math.max(.55, l.fill); }),
-  P('highlight', 'h-shine', 'Light sweep', 'A band of light passes over', () => [F('fade', { dur: .8 }), F('shine', { dir: 20 })]),
-  P('highlight', 'h-mask', 'Mask reveal', 'Opens in strips like a blind', () => [F('blinds', { dir: 25 })]),
-  P('highlight', 'h-pop', 'Elastic pop up', 'Jumps up and settles', () => [F('pop')]),
-  P('highlight', 'h-parts', 'Region by region', 'Its regions light up one after another', () => [F('parts')]),
-  P('highlight', 'h-focus', 'Documentary focus', 'The rest of the map steps back into the dark', () => [F('fade', { dur: 1 }), F('focus')], l => { l.dim = 0; l.line = Math.min(l.line, 2); l.glow = Math.min(l.glow, .3); l.fill = Math.min(l.fill, .1); }),
+  P('border', 'b-trace', 'Border draw', 'Drawn from one place, pick it on the map', () => [F('trace')], line3),
+  P('border', 'b-dual', 'Two directions', 'Leaves one place both ways and meets on the far side', () => [F('dual')], line3),
+  P('border', 'b-multi', 'From many points', 'Grows from several points until they join', () => [F('multi')], line3),
+  P('border', 'b-runner', 'Travelling light', 'A light keeps running around the border', () => [F('fade', { dur: .6 }), F('runner')], line3),
+  P('border', 'b-ink', 'Ink pen', 'A wet pen with thick and thin strokes', () => [F('inkline')], l => { line3(l); l.glow = 0; }),
+  P('border', 'b-ants', 'Marching dashes', 'Dashes keep moving along the border', () => [F('fade', { dur: .5 }), F('ants')], line3),
+  P('border', 'b-echo', 'Spreading contours', 'Copies of the outline travel outwards', () => [F('fade', { dur: .6 }), F('echo')], line3),
+  P('border', 'b-gather', 'Pieces fly together', 'Scattered pieces turn and lock into place', () => [F('gather')], line3),
+  P('border', 'b-beads', 'Dotted line', 'Dots pop up one after another', () => [F('beads')], line3),
+  P('border', 'b-twin', 'Opposite lines', 'Two parallel lines run in opposite directions', () => [F('twin')], line3),
+  P('border', 'b-ribbon', 'Atlas band', 'Alternating blocks like the frame of an old atlas', () => [F('ribbon')], l => { line3(l); l.glow = 0; }),
+  P('border', 'b-circle', 'Circle to border', 'A circle bends until it is the border', () => [F('fromcircle')], line3),
+  P('border', 'b-scan', 'Scanner', 'A line of light passes and leaves the border behind', () => [F('scanline')], line3),
+  P('border', 'b-survey', 'Rough to exact', 'Survey points turn a rough polygon into the real border', () => [F('survey')], line3),
+  P('border', 'b-electric', 'Electric', 'Sparks crackle along the border', () => [F('electric')], line3),
+  P('border', 'h-neon', 'Neon switch-on', 'Flickers, then glows', () => [F('neon')], l => { line3(l); }),
+  P('fill', 'h-fade', 'Fade in', 'Border and fill appear together', () => [F('fade', { dur: 1.2 })]),
+  P('fill', 'h-fill', 'Progressive fill', 'Colour rises like water', () => [F('fillup')]),
+  P('fill', 'h-center', 'Centre expansion', 'Grows out from the middle', () => [F('center')]),
+  P('fill', 'h-wipe', 'Directional wipe', 'A straight edge uncovers it', () => [F('wipe', { dir: 0 })]),
+  P('fill', 'h-pulse', 'Pulse', 'Fill and border beat gently', () => [F('fade', { dur: .6 }), F('beat')]),
+  P('fill', 'h-radar', 'Radar reveal', 'A turning beam uncovers it', () => [F('sweep')]),
+  P('fill', 'h-block', '3D extrusion', 'The area rises out of the map', () => [F('raise')], l => { l.fill = Math.max(.45, l.fill); }),
+  P('fill', 'h-gradient', 'Gradient sweep', 'Two colours drift across it', () => [F('fade', { dur: .8 }), F('gradient', { dir: 30 })], l => { l.fill = Math.max(.55, l.fill); }),
+  P('fill', 'h-shine', 'Light sweep', 'A band of light passes over', () => [F('fade', { dur: .8 }), F('shine', { dir: 20 })]),
+  P('fill', 'h-mask', 'Mask reveal', 'Opens in strips like a blind', () => [F('blinds', { dir: 25 })]),
+  P('fill', 'h-pop', 'Elastic pop up', 'Jumps up and settles', () => [F('pop')]),
+  P('fill', 'h-parts', 'Region by region', 'Its regions light up one after another', () => [F('parts')]),
+  P('fill', 'f-spread', 'Spread from a city', 'Flows through the country from a place you pick', () => [F('spread')], full),
+  P('fill', 'f-ink', 'Ink diffusion', 'Soaks in unevenly, like ink on paper', () => [F('ink')], full),
+  P('fill', 'f-inward', 'Edge to centre', 'Colour closes in from the border', () => [F('inward')], full),
+  P('fill', 'f-mosaic', 'Mosaic', 'Small tiles flash and stay', () => [F('mosaic')], full),
+  P('fill', 'f-spiral', 'Spiral', 'Winds out from the middle', () => [F('spiral')], full),
+  P('fill', 'f-terrain', 'Rising over the land', 'Lowlands first, the highest peaks last', () => [F('terrain')], full),
+  P('fill', 'f-dots', 'Halftone', 'Printed dots grow until they touch', () => [F('dots')], full),
+  P('fill', 'f-brush', 'Brush strokes', 'Painted back and forth with a dry brush', () => [F('brush')], full),
+  P('fill', 'f-hatch', 'Pencil hatching', 'Crossed pencil lines that stay as a pattern', () => [F('hatch')], full),
+  P('fill', 'f-curtain', 'Interlocking strips', 'Strips come from both ends and close', () => [F('curtain')], full),
+  P('focus', 'o-spot', 'Spotlight', 'A beam swings in and stops on the area', () => [F('spot')], calm),
+  P('focus', 'o-desat', 'Colour only here', 'Everything else turns grey', () => [F('desat')], calm),
+  P('focus', 'o-mono', 'One colour around it', 'The rest is printed in a single ink', () => [F('mono')], calm),
+  P('focus', 'o-blur', 'Shallow focus', 'The rest slips out of focus', () => [F('restblur')], calm),
+  P('focus', 'o-pixels', 'Breaks into squares', 'The rest loses its detail in blocks', () => [F('pixels')], calm),
+  P('focus', 'o-cut', 'Paper cut-out', 'A sheet of paper with the area cut out of it', () => [F('isolate')], calm),
+  P('focus', 'o-iris', 'Closing circle', 'The picture closes to a circle around the area', () => [F('iris')], calm),
+  P('focus', 'o-lift', 'Lifted piece', 'The area lifts off the map with a real edge', () => [F('lift')], calm),
+  P('focus', 'o-lens', 'Magnifying glass', 'A glass lands on the area and enlarges it', () => [F('lens')], calm),
+  P('focus', 'o-frame', 'Target frame', 'Corners and guide lines close in on it', () => [F('frame')], calm),
+  P('focus', 'h-focus', 'Documentary focus', 'The rest of the map steps back into the dark', () => [F('fade', { dur: 1 }), F('focus')], l => { l.dim = 0; l.line = Math.min(l.line, 2); l.glow = Math.min(l.glow, .3); l.fill = Math.min(l.fill, .1); }),
 
   P('text', 't-fade', 'Fade', 'Comes up softly', () => [F('fade')]),
   P('text', 't-up', 'Slide up', 'Rises into place', () => [F('slide', { dir: 90 })]),
@@ -211,7 +286,7 @@ export const PRESETS: Preset[] = [
   { ...P('marker', 'm-sequence', 'Sequential pins', 'All points of the scene drop one after another', () => [F('drop')], l => { l.shape = 'pin'; }), all: true },
   P('marker', 'm-lock', 'Target lock', 'Corners close in on the place', () => [F('fade', { dur: .3 }), F('lock')], l => { l.shape = 'dot'; }),
 ];
-export const presetsFor = (t: Layer['type']) => PRESETS.filter(p => p.cat === (t === 'route' ? 'route' : t === 'highlight' ? 'highlight' : t === 'marker' ? 'marker' : t === 'label' ? 'text' : '') || (p.cat === 'text' && (t === 'image' || t === 'shape') && p.fx().every(f => fxKind(f.k).for.includes(t))));
+export const presetsFor = (t: Layer['type']) => PRESETS.filter(p => t === 'highlight' && ['border', 'fill', 'focus'].includes(p.cat) || t === 'route' && p.cat === 'flight' || p.cat === (t === 'route' ? 'route' : t === 'marker' ? 'marker' : t === 'label' ? 'text' : '') || (p.cat === 'text' && (t === 'image' || t === 'shape') && p.fx().every(f => fxKind(f.k).for.includes(t))));
 export const suits = (p: Preset, l: Layer) => { if (!presetsFor(l.type).includes(p)) return false; if (l.type !== 'route' || !p.by) return true; const m = l.legs?.length ? l.legs.map(g => travelMode(g.by)) : [l.mode === 'arc' ? 'air' as const : 'road' as const]; return m.some(x => p.by!.includes(x)); };
 /** Adds animations to an element. One that works on the same part takes the place of the old one, the others stay. */
 export function addFx(l: Layer, fx: Fx[], at?: number, dur?: number) {
