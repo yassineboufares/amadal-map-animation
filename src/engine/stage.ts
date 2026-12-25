@@ -101,7 +101,7 @@ export class Stage {
     m.setPaintProperty('b:line', 'line-width', 1.5); m.setPaintProperty('b:line', 'line-opacity', l.borders); m.setPaintProperty('b:coast', 'line-width', 1.1); m.setPaintProperty('b:coast', 'line-opacity', l.style === 'satellite' || l.style === 'street' ? 0 : l.borders * .6);
     m.setPaintProperty('g:clouds', 'raster-opacity', l.clouds * (1 - smooth(3, 5.6, c.zoom)) * .9);
     // 3D ground takes most of the drawing time, so it starts where a mountain is about two points tall, and rises in steps too small to see
-    const v = Math.round(l.relief * smooth(4.2, 5.4, z) * 12) / 12;
+    const v = l.relief * Math.round(smooth(4.2, 5.4, z) * 16) / 16;
     if (v !== this.exag) { this.exag = v; m.setTerrain(v > 0 ? { source: 'relief', exaggeration: v } : null); }
     return v;
   }
