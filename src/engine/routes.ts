@@ -49,7 +49,8 @@ export function lod(p: Part, m: number): Int32Array {
 }
 
 // ---------- timing
-export const drawOn = (l: RouteLayer, local: number) => l.inAnim === 'draw' ? bezier([.45, .05, .3, 1], clamp(local / Math.max(.01, l.inDur), 0, 1)) : 1;
+/** A speed ramp brings its own slow ends, so under it the drawing runs evenly. */
+export const drawOn = (l: RouteLayer, local: number) => { if (l.inAnim !== 'draw') return 1; const u = clamp(local / Math.max(.01, l.inDur), 0, 1); return l.fx?.some(x => x.k === 'ramp' && !x.off) ? u : bezier([.45, .05, .3, 1], u); };
 /** 0 to 1 along the whole route at scene time t. */
 export const progressAt = (l: RouteLayer, t: number) => l.anim?.progress ? clamp(sampleNum(l.anim.progress, t), 0, 1) : l.progress ?? drawOn(l, t - lifeStart(l));
 export interface LegTime { from: number; to: number; dur: number; wait: number }

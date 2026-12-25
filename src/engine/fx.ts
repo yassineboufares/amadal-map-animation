@@ -134,7 +134,7 @@ export function area(l: HighlightLayer, t: number): Area | null {
 /** A speed ramp and a spring at the start change how far along the way the traveller is. */
 export function warp(l: RouteLayer, f: number, t: number): number {
   for (const x of active(l)) {
-    if (x.k === 'ramp') { const m = fxV(x, 'mid'), k = 1 + 2.2 * x.power, n = l.legs?.length || 1, i = Math.min(n - 1, Math.floor(f * n + 1e-9)), u = clamp(f * n - i, 0, 1), g = u < m ? m * (u / m) ** k : 1 - (1 - m) * ((1 - u) / (1 - m)) ** k; f = (i + g) / n; }
+    /* a third of the speed stays even, so the slow ends never look like a stop */ if (x.k === 'ramp') { const m = fxV(x, 'mid'), k = 1 + 2.2 * x.power, n = l.legs?.length || 1, i = Math.min(n - 1, Math.floor(f * n + 1e-9)), u = clamp(f * n - i, 0, 1), g = u < m ? m * (u / m) ** k : 1 - (1 - m) * ((1 - u) / (1 - m)) ** k; f = (i + g * .68 + u * .32) / n; }
     if (x.k === 'springoff') { const u = phaseOf(x, l, t, true); if (u < 1) f = clamp(f + (1 - u) ** 2 * Math.sin(u * Math.PI * 5) * .035 * x.power * Math.min(1, u * 6), 0, 1); }
   }
   return f;
@@ -150,7 +150,7 @@ export const PRESETS: Preset[] = [
   P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
   P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
   P('route', 'r-takeoff', 'Takeoff and landing', 'Climbs, cruises level and comes down again', () => [F('takeoff'), F('landing'), F('shadowline', { power: .8 })], l => { lines(l, { height: .5, trail: 0 }); plane(l); }, ['air']),
-  P('route', 'r-ramp', 'Cinematic speed ramp', 'Slow, then very fast, then slow', () => [F('ramp', { power: 1.2 })]),
+  P('route', 'r-ramp', 'Cinematic speed ramp', 'Slow, then very fast, then slow', () => [F('ramp')]),
   P('route', 'r-glow', 'Glowing trail', 'The line shines and breathes with light', () => [F('glowtrail')], l => lines(l, { glow: 1.6, dash: 'solid', trail: 0 })),
   P('route', 'r-fade', 'Fading trail', 'The line melts away behind the traveller', () => [F('fadetrail')], l => { l.ghost = false; }),
   P('route', 'r-dash', 'Animated dashes', 'Dashes keep flowing in the direction of travel', () => [F('march')], l => lines(l, { glow: .3 })),
