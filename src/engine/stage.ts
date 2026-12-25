@@ -39,12 +39,17 @@ export class Stage {
     return this.ready ??= (async () => {
       await bootWorld(); const regions = await loadRegions(); this.size(w, h);
       const m = this.map = new ml.Map({ container: this.mapBox, style: buildStyle(regions), interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: this.k, maxPitch: 85, minZoom: -2, maxZoom: 20, renderWorldCopies: false, centerClampedToGround: false, trackResize: false, maxCanvasSize: [16384, 16384], canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' }, maxTileCacheZoomLevels: 6 } as ml.MapOptions);
-      m.on('error', e => { const s = String((e as any).error?.message || e); if ((e as any).sourceId === 'hd' && ++this.hdFails > 5 && !this.hdOk) { net.hd = false; this.styleKey = ''; net.listeners.forEach(f => f()); this.refresh(); } if (this.errors.size < 40) this.errors.add(s); });
+      m.on('error', e => { const s = String((e as any).error?.message || e); const at = (e as any).sourceId as string | undefined, tl = (e as any).tile?.tileID?.canonical;
+        if (this.strict && at && tl && (at === 'hd' || at.startsWith('st-'))) { this.lost.set(`${at}/${tl.z}/${tl.x}/${tl.y}`, { at, x: tl.x, y: tl.y, z: tl.z }); this.lostHost = /https?:\/\/([^/\s]+)|([a-z.]+\.[a-z]+) answered/.exec(s)?.slice(1).find(Boolean) ?? (at === 'hd' ? 'tiles.maps.eox.at' : 'tiles.openfreemap.org'); return; }
+        if ((e as any).sourceId === 'hd' && ++this.hdFails > 5 && !this.hdOk) { net.hd = false; this.styleKey = ''; net.listeners.forEach(f => f()); this.refresh(); } if (this.errors.size < 40) this.errors.add(s); });
       m.on('sourcedata', e => { if (e.sourceId === 'hd' && e.tile && (e.tile as any).state === 'loaded') this.hdOk = true; });
       m.on('render', () => { this.freshPatches(); this.paint(); this.onDraw?.(); });
       await new Promise<void>(r => m.once('style.load', () => r())); m.addLayer(this.air);
     })();
   }
+  /** While exporting, a map picture that failed is remembered and asked for again, and the app never changes to other imagery half way. */
+  strict = false; lost = new Map<string, { at: string; x: number; y: number; z: number }>(); lostHost = '';
+  askAgain() { const l = [...this.lost.values()]; this.lost.clear(); for (const at of new Set(l.map(t => t.at))) this.map.refreshTiles(at, l.filter(t => t.at === at).map(({ x, y, z }) => ({ x, y, z }))); }
   /** The map is drawn slightly larger than the frame, because MapLibre can miss a sliver of tile at the very edge. */
   private bleed = 0; private k = 1;
   /** Copies the visible part of the map onto a canvas of any size. */

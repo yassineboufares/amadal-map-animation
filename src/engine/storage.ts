@@ -4,7 +4,7 @@ import { upgrade } from './migrate';
 const open = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('amadal', 1); r.onupgradeneeded = () => { r.result.createObjectStore('projects', { keyPath: 'id' }); r.result.createObjectStore('presets', { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 /** One lasting connection, so the last save can still go out while the page is closing. */
 let db: IDBDatabase | null = null;
-function run<T>(d: IDBDatabase, store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => no(t.error ?? r.error); t.commit?.(); }); }
+function run<T>(d: IDBDatabase, store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { return new Promise((ok, no) => { const t = d.transaction(store, mode, { durability: mode === 'readwrite' ? 'strict' : 'default' }), r = f(t.objectStore(store)); t.oncomplete = () => ok(r.result); t.onabort = t.onerror = () => no(t.error ?? r.error); if (mode === 'readonly') t.commit?.(); }); }
 async function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   if (db) try { return await run(db, store, mode, f); } catch (e) { if ((e as DOMException)?.name !== 'InvalidStateError') throw e; db = null; }
   const d = await open(); d.onversionchange = () => { d.close(); if (db === d) db = null; }; d.onclose = () => { if (db === d) db = null; }; db = d; return run(d, store, mode, f);
@@ -19,23 +19,39 @@ const copied = new Map<string, number>(), EVERY = 10 * 60e3, KEEP = 6;
 /** Projects known to be stored in the present version already. */
 const current = new Set<string>();
 const waiting = new Map<string, Promise<void>>();
+/** The state of each project this window last read or wrote. When the stored one is another, a second window has saved in between. */
+const seen = new Map<string, number>();
+export type SaveError = 'conflict' | 'full' | 'blocked' | 'unknown';
+export type SaveResult = { ok: true; at: number } | { ok: false; why: SaveError; text: string };
 async function secure(id: string) {
-  const old: any = await tx('projects', 'readonly', s => s.get(id)); if (!old) { copied.set(id, Date.now()); return; }
+  const old: any = await tx('projects', 'readonly', s => s.get(id)); if (!old) { copied.set(id, Date.now()); seen.delete(id); return; } if (!seen.has(id)) seen.set(id, old.updated);
   const d = await openVault(), was = await listCopies(id), older = old.v < 3, key = older ? `${id}:v${old.v}` : `${id}:${old.updated}`;
   if (!was.some(c => c.key === key)) await run(d, 'copies', 'readwrite', s => { for (const c of was.filter(c => c.why === 'auto').slice(KEEP - 1)) s.delete(c.key); return s.put({ key, id, name: old.name, v: old.v, at: old.updated ?? Date.now(), why: older ? 'version' : 'auto', data: old } satisfies Copy); });
   copied.set(id, Date.now());
 }
 /** Called when a project is opened: copies what is stored before anything can write over it. */
 export function guard(id: string) { const w = secure(id); waiting.set(id, w); w.then(() => { if (waiting.get(id) === w) waiting.delete(id); }, () => {}); }
-/** Saves the project. If the copy of an older version could not be made, nothing is written. `closing` skips the regular copy, for there is no time for it. */
-export async function saveProject(p: Project, closing = false) {
+const WHY: Record<SaveError, string> = { conflict: 'This project was saved in another window after you opened it here.', full: 'This browser has no room left for the project. Delete old projects or free disk space, or keep a backup file now.', blocked: 'This browser does not let the site keep data, as private windows often do. Keep a backup file instead.', unknown: 'The browser could not write the project. Try again, or keep a backup file.' };
+const whyOf = (e: any): SaveError => /Quota/i.test(e?.name ?? '') ? 'full' : /Security|InvalidState|NotAllowed/i.test(e?.name ?? '') ? 'blocked' : 'unknown';
+/** Saves the project and answers only when the browser has it on disk. If the copy of an older version could not be made, nothing is written. `closing` skips the regular copy, for there is no time for it. `force` writes over a save from another window, which is kept as an earlier version. */
+export async function saveProject(p: Project, closing = false, force = false): Promise<SaveResult> {
   try {
     const w = waiting.get(p.id); if (w && !(closing && current.has(p.id))) await w.catch(() => secure(p.id)).then(() => { waiting.delete(p.id); }); else if (!closing && Date.now() - (copied.get(p.id) ?? Date.now()) > EVERY) await secure(p.id).catch(() => {});
-    if (!copied.has(p.id)) copied.set(p.id, Date.now()); await tx('projects', 'readwrite', s => s.put(JSON.parse(JSON.stringify({ ...p, updated: Date.now() })))); return true;
-  } catch { return false; }
+    if (!copied.has(p.id)) copied.set(p.id, Date.now()); if (force) { await secure(p.id); seen.delete(p.id); } const at = Math.max(Date.now(), (seen.get(p.id) ?? 0) + 1), data = JSON.parse(JSON.stringify({ ...p, updated: at })); let clash = false, broke: unknown = null;
+    // reading and writing in one step, so two windows can never pass each other in between
+    await tx('projects', 'readwrite', s => { const r = s.get(p.id); r.onsuccess = () => { const was = r.result?.updated, mine = seen.get(p.id); if (was !== undefined && mine !== undefined && was !== mine) clash = true; else try { s.put(data); } catch (e) { broke = e; } }; return r; }); if (broke) throw broke;
+    if (clash) return { ok: false, why: 'conflict', text: WHY.conflict }; seen.set(p.id, at); return { ok: true, at };
+  } catch (e) { const why = whyOf(e); return { ok: false, why, text: WHY[why] }; }
 }
+/** The project as it is stored now, for when another window has changed it. */
+export const readProject = async (id: string): Promise<Project | null> => { const p: any = await tx('projects', 'readonly', s => s.get(id)); return p ? upgrade(p) : null; };
+export const isStored = (id: string) => tx('projects', 'readonly', s => s.count(id)).then(n => n > 0, () => false);
+export const forget = (id: string) => { seen.delete(id); };
+/** Room used and room left, and whether the browser has promised not to clean it up by itself. */
+export async function room(): Promise<{ used: number; most: number; kept: boolean } | null> { try { const e = await navigator.storage.estimate(); return { used: e.usage ?? 0, most: e.quota ?? 0, kept: await navigator.storage.persisted() }; } catch { return null; } }
+export const askToKeep = () => { void navigator.storage?.persisted?.().then(k => k || navigator.storage.persist()).catch(() => {}); };
 export const listProjects = (): Promise<Project[]> => tx<Project[]>('projects', 'readonly', s => s.getAll()).then(l => l.map(p => { if (p.v === 3) current.add(p.id); return upgrade(p); }).sort((a, b) => b.updated - a.updated), () => []);
-export const deleteProject = (id: string) => tx('projects', 'readwrite', s => s.delete(id)).catch(() => {});
+export const deleteProject = (id: string) => { seen.delete(id); return tx('projects', 'readwrite', s => s.delete(id)).catch(() => {}); };
 export interface Preset { id: string; name: string; kind: 'camera' | 'element' | 'style' | 'motion'; data: any }
 export const savePreset = (p: Preset) => tx('presets', 'readwrite', s => s.put(p)).catch(() => {});
 export const listPresets = (): Promise<Preset[]> => tx<Preset[]>('presets', 'readonly', s => s.getAll()).catch(() => []);

@@ -118,10 +118,12 @@ export interface Scene {
   /** The named part of the film this scene belongs to. */ comp?: string;
   thumb?: string; marks?: { t: number; name: string }[]; groups?: { id: string; name: string; shut?: boolean }[];
 }
+/** A piece of sound on the film. Times are seconds of the whole film, not of a scene. The sound itself is kept once, under `file`. */
+export interface SoundClip { id: string; name: string; /** Fingerprint of the sound file. */ file: string; /** Length of the whole file. */ len: number; start: number; dur: number; /** Seconds of the file skipped before this piece begins. */ src: number; gain: number; fadeIn: number; fadeOut: number; off?: boolean }
 export type Boundary = 'defacto' | 'mar' | 'un';
 export interface Project {
   v: 3; id: string; name: string; aspect: '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'; size?: [number, number]; fps: number;
-  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number; comps?: { id: string; name: string; shut?: boolean }[]; marks?: { t: number; name: string }[];
+  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number; comps?: { id: string; name: string; shut?: boolean }[]; marks?: { t: number; name: string }[]; sounds?: SoundClip[];
 }
 export const ratio = (p: Pick<Project, 'aspect' | 'size'>) => p.aspect === 'custom' ? (p.size?.[0] ?? 1920) / (p.size?.[1] ?? 1080) : { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '21:9': 64 / 27 }[p.aspect];
 export const uid = () => Math.random().toString(36).slice(2, 9);

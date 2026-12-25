@@ -31,13 +31,15 @@ function landMask(z: number, x: number, y: number): OffscreenCanvas | null {
   for (const s of near) for (const r of s.rings) { let lx = 1e9, ly = 1e9; r.forEach(([a, b], i) => { const u = X(a), v = Y(b); if (!i) g.moveTo(u, v); else if (Math.abs(u - lx) + Math.abs(v - ly) > .7) g.lineTo(u, v); else return; lx = u; ly = v; }); g.closePath(); }
   g.lineWidth = Math.max(1, keep * 2 * px); g.lineJoin = 'round'; g.fill('nonzero'); g.stroke(); return c;
 }
+/** One slip of the connection should not leave a hole in the map, so a picture is asked for up to three times. */
+async function again(url: string, signal: AbortSignal) { for (let i = 0; ; i++) { try { const r = await fetch(url, { signal }); if (r.ok) return r; if (i > 1 || r.status === 404) throw new Error(`tiles.maps.eox.at answered ${r.status}`); } catch (e) { if (signal.aborted || i > 1) throw e; } await new Promise(r => setTimeout(r, 400 * 3 ** i)); } }
 let done = false;
 export function registerImagery() {
   if (done) return; done = true;
   addProtocol('hd', async (p, ac) => {
     const [z, x, y] = p.url.replace(/^.*:\/\//, '').split('/').map(Number), mask = landMask(z, x, y);
     const c = new OffscreenCanvas(S, S), g = c.getContext('2d')!; if (!mask) return { data: await createImageBitmap(c) };
-    const r = await fetch(`${EOX}/${z}/${y}/${x}.jpg`, { signal: ac.signal }); if (!r.ok) throw new Error(`tiles.maps.eox.at answered ${r.status}`);
+    const r = await again(`${EOX}/${z}/${y}/${x}.jpg`, ac.signal);
     const im = await createImageBitmap(await r.blob()); g.drawImage(im, 0, 0, S, S); im.close(); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
     return { data: await createImageBitmap(c) };
   });

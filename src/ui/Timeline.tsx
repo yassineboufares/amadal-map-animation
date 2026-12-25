@@ -11,6 +11,7 @@ import { reach, stretchLayer, stretchMove, trimLayer, trimMove } from '../engine
 import { CHANNEL_NAME, channels, clamp, uid, type Channel, type Fx, type Key, type Layer, type MotionClip, type Project, type Scene } from '../engine/types';
 import { Lozenge, clock, drag, useSize } from './bits';
 import { Graph } from './Graph';
+import { SOUND_H, SoundRows } from './Sounds';
 import { setDur } from './Inspector';
 import { addKey, addMark, choose, chosen, cloneScene, copyAny, curScene, cutRange, delGroup, delKeys, delScene, dropLayer, dupScene, duplicate, easyEase, edit, editFx, editMove, editScene, filmDur, flag, get, goScene, groupLayers, moveScene, pickAll, play, remove, reverseSel, runMove, seek, seekFilm, set, shiftLayer, splitHere, splitScene, startOf, stepKey, stretchSel, tint, toKeys, toggleKey, toggleProp, trackOf, useStore, usePreset, type KeySel } from './store';
 
@@ -110,7 +111,7 @@ export function Timeline() {
     {!s.panels.big && <Strip />}
     <Transport zoom={zoom} zoomSel={zoomSel} />
     {s.quick ? <QuickBar /> : s.graph !== 'off' ? <Graph /> : <div className="tracks" ref={ref} tabIndex={-1} onPointerDownCapture={() => set({ mapFocus: false })} onScroll={e => { const el = e.currentTarget; setScroll({ x: el.scrollLeft, y: el.scrollTop }); }} onWheel={e => { const r = ref.get()!.getBoundingClientRect(); if (e.ctrlKey || e.metaKey || e.altKey) zoom(s.tlZoom * (e.deltaY < 0 ? 1.25 : 1 / 1.25), Math.max(LABEL, e.clientX - r.left)); else if (e.shiftKey && !e.deltaX) ref.get()!.scrollLeft += e.deltaY; }} onPointerMove={e => { if (s.blade && blade.current) { const r = ref.get()!.getBoundingClientRect(), x = e.clientX - r.left; blade.current.style.display = x > LABEL ? 'block' : 'none'; blade.current.style.left = LABEL + X(snap(tAt(e.clientX))) + 'px'; } }}>
-      <div className="inner" style={{ width: wide, height: Math.max(high + 46, 60) }}>
+      <div className="inner" style={{ width: wide, height: Math.max(high + 46 + SOUND_H + (s.project.sounds?.length ? 46 : 0), 60) }}>
         <div className="ruler" onPointerDown={scrub}><span className="lab" onPointerDown={e => e.stopPropagation()}><span className="seg tiny"><button className={film ? '' : 'on'} aria-pressed={!film} title="Only the scene you are working on" onClick={() => set({ scope: 'scene', playFilm: false, tlZoom: 1 })}>Scene</button><button className={film ? 'on' : ''} aria-pressed={film} title="All scenes one after another" onClick={() => set({ scope: 'film', playFilm: true, tlZoom: 1 })}>Film</button></span><b className="labgrip" title="Drag to resize this column" onPointerDown={e => { e.stopPropagation(); const w = s.panels.lab; drag(e, dx => set(z => ({ panels: { ...z.panels, lab: clamp(w + dx, 150, 420) } }))); }} /></span>
           {ticks.map(t => <i key={t} style={{ left: LABEL + X(t) }}>{step < .5 ? clock(t, fps).slice(3) : t >= 60 ? clock(t, fps).slice(0, 5) : +t.toFixed(2)}</i>)}
           {s.range && <span className="range" style={{ left: LABEL + X(off + s.range[0]), width: X(s.range[1] - s.range[0]) }} title="Work area. Drag its ends, press X to clear." onPointerDown={e => { e.stopPropagation(); const [a, b] = s.range!; drag(e, dx => { const d = clamp(snap(dx / pps), -a, sc.dur - b); set({ range: [a + d, b + d] }); }); }}><b className="gl" onPointerDown={e => { e.stopPropagation(); const [a, b] = s.range!; drag(e, dx => set({ range: [clamp(near(off + a + dx / pps) - off, 0, b - .1), b] })); }} /><b className="gr" onPointerDown={e => { e.stopPropagation(); const [a, b] = s.range!; drag(e, dx => set({ range: [a, clamp(near(off + b + dx / pps) - off, a + .1, sc.dur)] })); }} /></span>}
@@ -118,7 +119,8 @@ export function Timeline() {
           {!film && <button className="endh" style={{ left: LABEL + X(sc.dur) }} title="Drag to change the scene length" aria-label="Scene end" onPointerDown={e => { e.stopPropagation(); const d0 = sc.dur, k = pps; drag(e, dx => setDur(clamp(snap(d0 + dx / k), .5, 600))); }} />}</div>
         {film && s.project.scenes.slice(1).map(x => <i key={x.id} className="cutline" style={{ left: LABEL + X(startOf(s.project, x.id)), height: high + 22 }} />)}
         {inView.map(row)}
-        <div className="tail" style={{ top: high + 22, height: 46, width: wide }} onPointerDown={e => lane(e)} />
+        <SoundRows top={high + 24} X={X} pps={pps} off={film ? 0 : startOf(s.project, sc.id)} total={total} near={near} wide={wide} />
+        <div className="tail" style={{ top: high + 24 + SOUND_H, height: 46, width: wide }} onPointerDown={e => lane(e)} />
         <Head x={t => LABEL + X(t)} film={film} label={LABEL} scrub={scrub} el={ref.get} />{s.blade && <div className="bladeline" ref={blade} />}{box && <div className="mbox" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}
       </div></div>}
     {menu && <Menu m={menu} close={() => setMenu(null)} rename={() => setNaming(menu.r.id)} />}

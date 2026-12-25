@@ -15,7 +15,7 @@ import { PRESETS, applyPreset, makeFx, suits, type Preset as FxPreset } from '..
 import { transOf } from '../engine/mix';
 import { lookAt } from '../engine/stage';
 import type { Place } from '../engine/places';
-import { guard, saveProject } from '../engine/storage';
+import { askToKeep, forget, guard, isStored, readProject, saveProject, type SaveError } from '../engine/storage';
 import { elementsFor } from '../engine/templates';
 import type { Cam, Channel, Ease, Fx, Key, Layer, Leg, MotionClip, Project, RouteLayer, Scene, Stop, Track, TransitionKind, Transport } from '../engine/types';
 import { channels, clamp, lifeStart, ratio, uid } from '../engine/types';
@@ -34,9 +34,9 @@ interface S {
   screen: 'start' | 'studio'; project: Project; sceneId: string; t: number; playing: boolean; playFilm: boolean; loop: boolean;
   view: Cam | null; sel: Sel; keys: KeySel[]; tool: Tool; tab: Tab; auto: boolean; graph: 'off' | 'value' | 'speed'; shownCh: string[]; tlZoom: number; expanded: string[]; quick: boolean; range: [number, number] | null; picking: null | { layer: string; at: number; via?: boolean }; finding: Record<string, LegState>; panels: { left: boolean; right: boolean; w: number; r: number; h: number; lab: number; row: number; big: boolean };
   /** Every selected element and movement. The main one is `sel`. */ picked: string[]; /** Timeline tool: arrow or razor. */ blade: boolean; /** One scene on the timeline, or the whole film. */ scope: 'scene' | 'film'; /** Which property rows are open: all, the animated ones, or named ones. */ rows: 'all' | 'anim' | string[]; /** Looking around without recording. */ nav: boolean; how: How; quality: Quality; /** Share of the full size the preview uses while playing, when quality is on Auto. */ load: number; snapOn: boolean; mapFocus: boolean;
-  target: Target | null; past: Project[]; future: Project[]; saved: 'saved' | 'saving' | 'failed'; toast: string; dialog: null | 'export' | 'help'; drawer: null | 'left' | 'right'; hd: boolean; ready: boolean;
+  target: Target | null; past: Project[]; future: Project[]; /** Whether what is on screen is also on disk. `none` is a new film with nothing in it yet. */ saved: 'none' | 'dirty' | 'saving' | 'saved' | 'failed'; savedAt: number; saveErr: { why: SaveError; text: string } | null; toast: string; dialog: null | 'export' | 'help' | 'open' | 'saveas' | 'conflict'; drawer: null | 'left' | 'right'; hd: boolean; ready: boolean;
 }
-export const useStore = create<S>(() => { const p = D.project(); return { screen: 'start', project: p, sceneId: p.scenes[0].id, t: 0, playing: false, playFilm: false, loop: false, view: null, sel: { kind: 'camera' }, keys: [], tool: 'move', tab: 'places', auto: true, picked: [], blade: false, scope: 'scene', rows: 'all', nav: false, how: 'layer', quality: 'auto', load: 1, snapOn: true, mapFocus: true, graph: 'off', shownCh: [], tlZoom: 1, expanded: [], quick: false, range: null, picking: null, finding: {}, panels: { left: true, right: true, w: 262, r: 286, h: 300, lab: 210, row: 26, big: false }, target: null, past: [], future: [], saved: 'saved', toast: '', dialog: null, drawer: null, hd: true, ready: false }; });
+export const useStore = create<S>(() => { const p = D.project(); return { screen: 'start', project: p, sceneId: p.scenes[0].id, t: 0, playing: false, playFilm: false, loop: false, view: null, sel: { kind: 'camera' }, keys: [], tool: 'move', tab: 'places', auto: true, picked: [], blade: false, scope: 'scene', rows: 'all', nav: false, how: 'layer', quality: 'auto', load: 1, snapOn: true, mapFocus: true, graph: 'off', shownCh: [], tlZoom: 1, expanded: [], quick: false, range: null, picking: null, finding: {}, panels: { left: true, right: true, w: 262, r: 286, h: 300, lab: 210, row: 26, big: false }, target: null, past: [], future: [], saved: 'none', savedAt: 0, saveErr: null, toast: '', dialog: null, drawer: null, hd: true, ready: false }; });
 export const get = useStore.getState, set = useStore.setState;
 export const curScene = (s = get()) => s.project.scenes.find(x => x.id === s.sceneId) ?? s.project.scenes[0];
 export const prevScene = (s = get()): Scene | undefined => s.project.scenes[s.project.scenes.findIndex(x => x.id === s.sceneId) - 1];
@@ -66,16 +66,44 @@ export function edit(f: (p: Project) => void, tag = '') {
 }
 export const editScene = (f: (s: Scene) => void, tag = '') => { const id = get().sceneId; edit(p => f(p.scenes.find(x => x.id === id)!), tag); };
 export const editLayer = (id: string, f: (l: any) => void, tag = '') => editScene(s => { const i = s.layers.findIndex(l => l.id === id); if (i >= 0) { f(s.layers[i]); } }, tag && tag + id);
-async function saveNow(closing = false) { clearTimeout(saveTimer); saveTimer = 0; const p = get().project, ok = await saveProject(p, closing); if (!saveTimer) set({ saved: ok ? 'saved' : 'failed' }); }
-function queueSave() { set({ saved: 'saving' }); clearTimeout(saveTimer); saveTimer = window.setTimeout(() => saveNow(), 700); }
-globalThis.addEventListener?.('pagehide', () => { if (saveTimer) void saveNow(true); });
+/** Every change counts up. Only what was counted when a save began is saved when it ends, so a change made meanwhile stays unsaved. */
+let rev = 0, kept = 0, busy: Promise<boolean> | null = null;
+export const unsaved = () => rev !== kept;
+async function write(closing: boolean, force: boolean): Promise<boolean> {
+  clearTimeout(saveTimer); saveTimer = 0; const at = rev, p = get().project; set({ saved: 'saving' }); const r = await saveProject(p, closing, force);
+  if (get().project.id !== p.id) return r.ok; if (!r.ok) { set({ saved: 'failed', saveErr: { why: r.why, text: r.text }, ...(r.why === 'conflict' && !get().dialog ? { dialog: 'conflict' as const } : {}) }); return false; }
+  kept = at; set({ saved: rev === at ? 'saved' : 'dirty', savedAt: r.at, saveErr: null }); if (rev !== at && !saveTimer) saveTimer = window.setTimeout(() => void saveNow(), 700); return true;
+}
+/** Saves one at a time: a save asked for during another waits for it and then takes the newest state. */
+export function saveNow(closing = false, force = false): Promise<boolean> { const go = () => write(closing, force); if (closing) return go(); const n: Promise<boolean> = busy ? busy.then(go, go) : go(); busy = n; void n.finally(() => { if (busy === n) busy = null; }); return n; }
+function queueSave() { rev++; set({ saved: get().saved === 'failed' && get().saveErr?.why === 'conflict' ? 'failed' : 'dirty' }); clearTimeout(saveTimer); if (get().saveErr?.why === 'conflict') return; saveTimer = window.setTimeout(() => void saveNow(), 700); }
+globalThis.addEventListener?.('pagehide', () => { if (rev !== kept) void saveNow(true); });
+globalThis.addEventListener?.('beforeunload', e => { if (rev !== kept || get().saved === 'saving') { if (get().saved !== 'failed') void saveNow(true); e.preventDefault(); } });
+/** What the Save button does. It says so only once the browser has the project on disk. */
+export async function saveCommand() { const s = get(); if (s.screen === 'start' && !s.past.length && !s.project.scenes.some(x => x.layers.length)) { toast('Choose how to start first. After that every change can be saved.'); return false; } if (s.saveErr?.why === 'conflict') { set({ dialog: 'conflict' }); return false; } askToKeep(); const ok = await saveNow(); toast(ok ? `Saved. Find it again under Open (${CTRL} O).` : get().saveErr?.text ?? 'Not saved.'); return ok; }
+const CTRL = /mac/i.test(globalThis.navigator?.platform ?? '') ? '⌘' : 'Ctrl';
+/** Goes on working in a separate project under a new name. The one that was open stays as it was last saved. */
+export async function saveAs(name: string) {
+  const s = get(), wasFailed = s.saveErr?.why === 'conflict'; if (unsaved() && !wasFailed) await saveNow(); const id = uid() + uid(), as = (p: Project): Project => ({ ...p, id, name });
+  const next = as(get().project), r = await saveProject(next); if (!r.ok) { toast(r.text); return false; } forget(s.project.id); set({ project: next, past: get().past.map(as), future: get().future.map(as), dialog: null, saved: 'saved', savedAt: r.at, saveErr: null }); kept = rev; toast(`Saved as ${name}.`); return true;
+}
+/** The three ways out when another window has saved the same project. */
+export async function settleConflict(how: 'mine' | 'theirs' | 'copy') {
+  const p = get().project; if (how === 'copy') return void await saveAs(p.name + ' (this window)'); set({ dialog: null });
+  if (how === 'mine') { set({ saveErr: null }); toast(await saveNow(false, true) ? 'Saved. The other version is under Earlier versions.' : 'Not saved.'); return; } const q = await readProject(p.id).catch(() => null); if (q) { forget(p.id); openProject(q); } else toast('The other version could not be read.');
+}
 const travel = (from: 'past' | 'future') => { const s = get(), to = from === 'past' ? 'future' : 'past', p = s[from].at(-1); if (!p) return; group = ''; queueMicrotask(ensureRoutes); const id = p.scenes.some(x => x.id === s.sceneId) ? s.sceneId : p.scenes[0].id; set({ project: p, [from]: s[from].slice(0, -1), [to]: [...s[to], s.project], sceneId: id, view: null, keys: [] } as any); const l = get(); if (l.sel.kind === 'layer' && !curLayer() || l.sel.kind === 'move' && !curMove()) set({ sel: { kind: 'camera' } }); queueSave(); };
 export const undo = () => travel('past'), redo = () => travel('future');
 let toastTimer = 0;
 export const toast = (m: string) => { set({ toast: m }); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => set({ toast: '' }), 3600); };
 
 // ---------- project and scenes
-export function openProject(p: Project) { guard(p.id); queueMicrotask(ensureRoutes); p.scenes.forEach(s => s.layers.forEach(l => { l.outDur ??= .6; })); set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, screen: 'studio', past: [], future: [], sel: { kind: 'camera' }, keys: [], playing: false, target: null, range: null, picking: null }); queueSave(); }
+/** Puts what is not saved yet on disk before another project takes its place. False when the user chose to stay. */
+export function leave(): boolean { const s = get(); if (rev === kept) return true; if (s.saved === 'failed' && !globalThis.confirm?.('The last changes could not be saved and will be lost. Leave this project anyway?')) return false; clearTimeout(saveTimer); saveTimer = 0; if (s.saved !== 'failed') void saveProject(s.project); kept = rev; return true; }
+export function newProject() { if (!leave()) return; const p = D.project(); kept = rev; set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, playing: false, past: [], future: [], sel: { kind: 'camera' }, keys: [], target: null, screen: 'start', saved: 'none', saveErr: null, dialog: null }); }
+export function openProject(p: Project) { if (!leave()) return; forget(p.id); guard(p.id); queueMicrotask(ensureRoutes); p.scenes.forEach(s => s.layers.forEach(l => { l.outDur ??= .6; })); set({ project: p, sceneId: p.scenes[0].id, t: 0, view: null, screen: 'studio', past: [], future: [], sel: { kind: 'camera' }, keys: [], playing: false, target: null, range: null, picking: null, saveErr: null, dialog: null }); queueSave(); }
+/** Opens a project that came from a file. When that project is already in this browser, the file opens beside it. */
+export async function openFile(p: Project) { const twin = await isStored(p.id); openProject(twin ? { ...p, id: uid() + uid(), name: `${p.name} (from file)` } : p); if (twin) toast('This project is already here, so the file opened as a separate one.'); }
 export function addScene(s: Scene, fresh = false) {
   if (fresh) { openProject(D.project(s.name, [{ ...s, trans: { kind: 'cut', dur: 1.5 } }])); return; }
   queueMicrotask(ensureRoutes); edit(p => { const i = p.scenes.findIndex(x => x.id === get().sceneId); p.scenes.splice(i + 1, 0, s); }); set({ screen: 'studio' }); goScene(s.id);

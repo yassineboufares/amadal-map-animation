@@ -6,7 +6,8 @@ import { TEMPLATES, type Template } from '../engine/templates';
 import type { Project } from '../engine/types';
 import { Mark, Wordmark } from './bits';
 import { PlaceSearch } from './Sidebar';
-import { addScene, aspect, get, openProject, set, toast, useStore } from './store';
+import { fromFile } from '../engine/sound';
+import { addScene, aspect, get, openFile, openProject, set, toast, useStore } from './store';
 
 export function Start() {
   const [pick, setPick] = useState<Template | null>(null), [pl, setPl] = useState<(Place | null)[]>([]), ready = useStore(s => s.ready), adding = useStore(s => s.past.length > 0 || s.project.scenes.some(x => x.layers.length > 0)), [all, setAll] = useState(false), [recent, setRecent] = useState<Project[]>([]), file = useRef<HTMLInputElement>(null), [hover, setHover] = useState('');
@@ -26,13 +27,13 @@ export function Start() {
       {pick && <form className="ask" onSubmit={e => { e.preventDefault(); go(); }}>{pick.many && <div className="many"><span>Stops, in order</span><ol>{pl.map((p, i) => p && <li key={i}>{p.name}<button type="button" aria-label={`Remove ${p.name}`} onClick={() => setPl(pl.filter((_, j) => j !== i))}><X size={12} /></button></li>)}</ol><PlaceSearch id="ask-more" big types={['city', 'peak', 'country', 'region']} placeholder="Add a stop" onPick={p => setPl([...pl, p])} /></div>}{pick.ask.map((a, i) => <label key={pick.id + i}><span>{a.label}</span><PlaceSearch id={`ask-${i}`} big auto={i === 0} types={a.types} value={pl[i]?.name ?? (ready ? '' : 'Loading places')} onPick={p => setPl(pl.map((x, j) => j === i ? p : x))} /></label>)}<button className="gold" disabled={!ready || pl.some(p => !p) || (!!pick.many && pl.length < 2)}>{adding ? 'Add scene' : 'Create'}<ArrowRight size={16} /></button></form>}
       {!adding && <div className="recent"><h2>{others.length ? 'Pick up where you left off' : 'Already have a project?'}</h2><div>{others.slice(0, all ? undefined : 5).map(p => <span key={p.id} className="rp"><button onClick={() => openProject(p)}>{p.scenes[0].thumb ? <img src={p.scenes[0].thumb} alt="" /> : <i />}<span><b>{p.name}</b><small>{p.scenes.length} {p.scenes.length === 1 ? 'scene' : 'scenes'}, {new Date(p.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></span></button><Copies p={p} /><Del p={p} done={() => listProjects().then(setRecent)} /></span>)}
         {others.length > 5 && <button className="quiet" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${others.length}`}</button>}
-        <button className="quiet" onClick={() => file.current!.click()}><FolderOpen size={15} /> Open a project file</button><input ref={file} type="file" accept=".amadal,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) try { openProject(parseProject(await f.text())); } catch { toast('That file is not an Amadal project.'); } }} /></div></div>}
+        <button className="quiet" onClick={() => file.current!.click()}><FolderOpen size={15} /> Open a project file</button><input ref={file} type="file" accept=".amadal,.json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) try { await openFile(await fromFile(await f.text())); } catch { toast('That file is not an Amadal project.'); } }} /></div></div>}
     </div>
   </div>;
 }
-function Del({ p, done }: { p: Project; done: () => void }) { const [sure, setSure] = useState(false); return <button className={'ico' + (sure ? ' sure' : '')} aria-label={sure ? `Confirm deleting ${p.name}` : `Delete ${p.name}`} onBlur={() => setSure(false)} onClick={() => sure ? deleteProject(p.id).then(done) : setSure(true)}>{sure ? 'Delete?' : <Trash2 size={13} />}</button>; }
+export function Del({ p, done }: { p: Project; done: () => void }) { const [sure, setSure] = useState(false); return <button className={'ico' + (sure ? ' sure' : '')} aria-label={sure ? `Confirm deleting ${p.name}` : `Delete ${p.name}`} onBlur={() => setSure(false)} onClick={() => sure ? deleteProject(p.id).then(done) : setSure(true)}>{sure ? 'Delete?' : <Trash2 size={13} />}</button>; }
 /** Earlier states of one project. Opening one makes a new project, so the present one stays as it is. */
-function Copies({ p }: { p: Project }) {
+export function Copies({ p }: { p: Project }) {
   const [l, setL] = useState<Copy[] | null>(null);
   const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return <span className="copies" onKeyDown={e => { if (e.key === 'Escape' && l) { e.stopPropagation(); setL(null); } }}><button className="ico" aria-label={`Earlier versions of ${p.name}`} title="Earlier versions" aria-expanded={!!l} onClick={() => l ? setL(null) : listCopies(p.id).then(setL)}><History size={13} /></button>
