@@ -7,6 +7,7 @@ import { clamp, lifeDur, lifeStart } from './types';
 import { DEG, RE, attach, flatProjector, heading, projector, radiusPx, type Projector } from './camera';
 import { ahead, arcHeight, arrival, locate, lod, along, progressAt, routeAt, routePath, type Part } from './routes';
 import { active, area, fxV, hasFx, phaseOf, pose, roundOf, springy, warp, type Pose } from './fx';
+import { TYPE, counted, typed, type Setter } from './type';
 import { resolve } from './props';
 import './motion';   // tells the camera how to run its movements
 
@@ -63,8 +64,9 @@ export function draw(c: DrawCtx, layers: Layer[]) {
           text(g, l.text, '', l.style, l.inAnim === 'none' ? 1 : k, 'rise', c.lightMap, gap + (l.inAnim === 'none' ? 0 : ((1 - k) ** 2) * -10), l.shape === 'pin' ? -l.size * 1.05 : 0, 'left', '#ffffff', z); }
       }
     } else if (l.type === 'label') {
-      const third = z?.extra.find(e => e.f.k === 'third'), call = z?.extra.find(e => e.f.k === 'callout'); g.scale(p.s, p.s);
+      const third = z?.extra.find(e => e.f.k === 'third'), call = z?.extra.find(e => e.f.k === 'callout'), way = z?.extra.find(e => TYPE.has(e.f.k) && e.f.k !== 'count' && e.f.k !== 'gleam') ?? z?.extra.find(e => TYPE.has(e.f.k)), num = way && way.f.k !== 'count' ? z?.extra.find(e => e.f.k === 'count') : undefined, lie = z?.extra.find(e => e.f.k === 'surface'); g.scale(p.s, p.s); if (lie) lay(c, P, g, l, lie.f, S * m); if (num) l.text = counted(l.text, num.f, num.u);
       if (third) lower(g, l.text, l.sub, l.style, third.f, third.u, l.color, c.lightMap); else if (call) callout(g, call.f, call.u, l.text, l.sub, l.style, l.color, c.lightMap);
+      else if (way) typed(g, { str: l.text, sub: l.sub, st: l.style, color: l.color, accent: way.f.color ?? '#F5C542' }, setter(l.style, l.color, c.lightMap), way.f, way.u, way.x ?? 1, way.f.side === 'loop' ? way.n : null, c.t);
       else text(g, l.text, l.sub, l.style, p.i, l.inAnim, c.lightMap, 0, l.inAnim === 'rise' ? (1 - p.i) ** 3 * 26 : 0, 'center', l.color, z);
     } else if (l.type === 'shape') flat(g, l, l.inAnim === 'draw' ? p.i : 1); else {
       const im = image(l.src), W = l.size, H = W / l.ratio, s = l.inAnim === 'scale' ? p.s : 1, y = -34 + (l.inAnim === "rise" ? ((1 - p.i) ** 3) * 26 : 0);
@@ -78,6 +80,10 @@ export function draw(c: DrawCtx, layers: Layer[]) {
   g.restore(); for (const l of now) if (l.type === 'effect') { const p = phase(l, c.t); if (p.on) effect(g, w, h, l, p, c.t); }
 }
 
+/** Sets text the way the rest of the film does. Far above the picture stands for: only the second line. */
+const setter = (st: TextStyle, color: string, lightMap: boolean): Setter => ({ font: setFont, rtl, text: (g, str, sub, y) => { if (y > -1e8) { text(g, str, sub, st, 1, 'none', lightMap, 0, y, 'center', color); return; } const s = st.size * .42, H = st.size * 1.12 * str.split('\n').length + s * 1.5; text(g, sub, '', { ...st, size: s, weight: 500, tracking: .04, caps: false }, 1, 'none', lightMap, 0, H / 2 - s * .7, 'center', color); } });
+/** Lays the drawing plane on the ground around a place, so a text turns, tilts and grows with the map. */
+function lay(c: DrawCtx, P: Projector, g: G, l: { lng: number; lat: number; text: string; sub: string; style: TextStyle }, f: Fx, unit: number) { const o = P(l.lng, l.lat, c.elev(l.lng, l.lat)); if (!o) return; const d = .2, k = Math.cos(l.lat * DEG), e = P(l.lng + d / k, l.lat, 0), n = P(l.lng, l.lat + d, 0); if (!e || !n) return; const km = d * 111.2, s = fxV(f, 'km') * f.power / Math.max(1, width(g, l.text, l.sub, l.style)) / km, m = c.h / 1080 / unit, a = fxV(f, 'turn') * DEG, X = [(e.x - o.x) * s * m, (e.y - o.y) * s * m], Y = [-(n.x - o.x) * s * m, -(n.y - o.y) * s * m]; g.transform(X[0], X[1], Y[0], Y[1], 0, 0); g.rotate(a); }
 let copy: HTMLCanvasElement | null = null;
 /** Borders and focus of highlighted areas, under all text and routes. */
 function areas(c: DrawCtx, P: Projector, now: Layer[], S: number) {

@@ -9,7 +9,7 @@ export type Ctl = { id: string; name: string; min: number; max: number; step: nu
 /** `part` says what an animation works on, so that two that would fight over the same thing replace each other. */
 export interface FxKind { id: string; name: string; for: Layer['type'][]; side: FxSide; dur: number; every?: number; ease?: string; part: string; dir?: 'angle' | 'turn'; colors?: 1 | 2; ctl?: Ctl[]; sides?: FxSide[]; /** Can start at a place picked on the map. */ pick?: boolean; /** Kept for older projects, no longer offered. */ old?: boolean }
 const C = (id: string, name: string, min: number, max: number, step: number, def: number, unit = ''): Ctl => ({ id, name, min, max, step, def, unit });
-const T: Layer['type'][] = ['label', 'marker'], M: Layer['type'][] = ['marker'], A: Layer['type'][] = ['label', 'marker', 'image', 'shape'], H: Layer['type'][] = ['highlight'], R: Layer['type'][] = ['route'];
+const T: Layer['type'][] = ['label', 'marker'], M: Layer['type'][] = ['marker'], A: Layer['type'][] = ['label', 'marker', 'image', 'shape'], L1: Layer['type'][] = ['label'], H: Layer['type'][] = ['highlight'], R: Layer['type'][] = ['route'];
 const both: FxSide[] = ['in', 'out'];
 const WIDE = C('width', 'Width', .2, 4, .05, 1, '×');
 export const FX: FxKind[] = [
@@ -27,6 +27,26 @@ export const FX: FxKind[] = [
   { id: 'third', name: 'Lower third', for: ['label'], side: 'in', dur: 1.2, ease: 'cinematic', part: 'frame', colors: 1, sides: both },
   { id: 'callout', name: 'Line to the place', for: T, side: 'in', dur: 1.1, ease: 'cinematic', part: 'frame', colors: 1, sides: both, ctl: [C('x', 'Across', -700, 700, 5, 150, 'px'), C('y', 'Up', -500, 500, 5, 130, 'px')] },
   { id: 'drop', name: 'Drop', for: A, side: 'in', dur: .9, ease: 'linear', part: 'move', sides: both, ctl: [C('far', 'Height', 40, 900, 10, 420, 'px')] },
+  { id: 'lines', name: 'Line by line', for: L1, side: 'in', dur: 1.2, ease: 'cinematic', part: 'letters', sides: both },
+  { id: 'flip', name: 'Letters stand up', for: L1, side: 'in', dur: 1.4, ease: 'out', part: 'letters', sides: both, ctl: [C('soft', 'Overlap', .05, 1, .05, .3)] },
+  { id: 'write', name: 'Written outline', for: L1, side: 'in', dur: 2.4, ease: 'inout', part: 'letters', sides: both, colors: 1 },
+  { id: 'split', name: 'Two halves', for: L1, side: 'in', dur: 1, ease: 'cinematic', part: 'letters', sides: both },
+  { id: 'shutters', name: 'Shutters', for: L1, side: 'in', dur: 1.2, ease: 'linear', part: 'letters', sides: both, ctl: [C('n', 'Slats', 3, 24, 1, 9)] },
+  { id: 'scramble', name: 'Decoding', for: L1, side: 'in', dur: 1.6, ease: 'linear', part: 'letters', sides: both, colors: 1 },
+  { id: 'marker', name: 'Marker pen', for: L1, side: 'in', dur: 1.3, ease: 'linear', part: 'letters', sides: both, colors: 1 },
+  { id: 'count', name: 'Counting number', for: L1, side: 'in', dur: 2.4, ease: 'inout', part: 'count', ctl: [C('from', 'Starts at', -3000, 1000000, 1, 0), C('to', 'Ends at', -3000, 1000000, 1, 0)] },
+  { id: 'curve', name: 'Along a curve', for: L1, side: 'in', dur: 1.4, ease: 'inout', part: 'letters', sides: both, ctl: [C('bend', 'Bend', 10, 300, 5, 75, '°')] },
+  { id: 'underline', name: 'Rises from a line', for: L1, side: 'in', dur: 1.2, ease: 'linear', part: 'letters', sides: both, colors: 1 },
+  { id: 'stamp', name: 'Rubber stamp', for: L1, side: 'in', dur: .9, ease: 'linear', part: 'letters', sides: ['in'], ctl: [C('turn', 'Turn', -30, 30, 1, -6, '°')] },
+  { id: 'unfold', name: 'Opens from the middle', for: L1, side: 'in', dur: 1.1, ease: 'cinematic', part: 'letters', sides: both, colors: 1 },
+  { id: 'glitch', name: 'Glitch', for: L1, side: 'in', dur: .9, ease: 'linear', part: 'letters', sides: both },
+  { id: 'liquid', name: 'Fills like water', for: L1, side: 'in', dur: 2.2, ease: 'inout', part: 'letters', sides: both },
+  { id: 'roll', name: 'Rolling letters', for: L1, side: 'in', dur: 1.8, ease: 'linear', part: 'letters', sides: both },
+  { id: 'scatter', name: 'Letters fly together', for: L1, side: 'in', dur: 1.5, ease: 'linear', part: 'letters', sides: both, ctl: [C('far', 'Distance', 50, 1200, 10, 420, 'px')] },
+  { id: 'zoomwords', name: 'Words slam in', for: L1, side: 'in', dur: 1.4, ease: 'linear', part: 'letters', sides: both },
+  { id: 'wave', name: 'Waving letters', for: L1, side: 'loop', dur: 0, every: 2.4, part: 'letters', ctl: [C('far', 'Height', 2, 60, 1, 12, 'px')] },
+  { id: 'gleam', name: 'Light over the letters', for: L1, side: 'loop', dur: 0, every: 3, part: 'gleam', colors: 1 },
+  { id: 'surface', name: 'Lies on the ground', for: L1, side: 'loop', dur: 0, part: 'lie', ctl: [C('km', 'Width', 20, 6000, 10, 900, 'km'), C('turn', 'Turn', -180, 180, 1, 0, '°')] },
   { id: 'bounce', name: 'Bounce', for: A, side: 'loop', dur: 0, every: 1.1, part: 'loop-move', ctl: [C('far', 'Height', 5, 200, 1, 46, 'px')] },
   { id: 'radar', name: 'Radar', for: M, side: 'loop', dur: 0, every: 2.4, part: 'radar', colors: 1, ctl: [C('size', 'Size', .5, 8, .1, 2.6)] },
   { id: 'breathe', name: 'Breathing', for: A, side: 'loop', dur: 0, every: 2.6, part: 'loop-scale' },
@@ -127,7 +147,7 @@ export const springy = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2 ** (-9 * x
 export const falling = (x: number) => { const n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + .75; if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + .9375; return n * (x -= 2.625 / d) * x + .984375; };
 
 /** What the animations of a text, point, picture or shape add up to at one moment. */
-export interface Pose { a: number; dx: number; dy: number; s: number; sx: number; rot: number; blur: number; space: number; masks: { dir: number; f: number; soft: number }[]; letters: { f: number; how: 'type' | 'chars' | 'words'; far: number; soft: number; caret: boolean } | null; ground: number; extra: { f: Fx; u: number; n: number | null }[] }
+export interface Pose { a: number; dx: number; dy: number; s: number; sx: number; rot: number; blur: number; space: number; masks: { dir: number; f: number; soft: number }[]; letters: { f: number; how: 'type' | 'chars' | 'words'; far: number; soft: number; caret: boolean } | null; ground: number; extra: { f: Fx; u: number; n: number | null; x?: number }[] }
 export function pose(l: Layer, t: number): Pose | null {
   const fx = active(l); if (!fx.length) return null; const p: Pose = { a: 1, dx: 0, dy: 0, s: 1, sx: 1, rot: 0, blur: 0, space: 0, masks: [], letters: null, ground: 0, extra: [] };
   for (const f of fx) {
@@ -146,7 +166,7 @@ export function pose(l: Layer, t: number): Pose | null {
       case 'breathe': if (n !== null) p.s *= 1 + .14 * k * (.5 - .5 * Math.cos(n * Math.PI * 2)); break;
       case 'float': if (n !== null) { const h = .5 - .5 * Math.cos(n * Math.PI * 2); p.dy -= v('far') * k * (.4 + h * .6); p.ground = Math.max(p.ground, .25 + h * .3); } break;
       case 'third': case 'callout': p.extra.push({ f, u: e, n }); break;
-      default: p.extra.push({ f, u: f.side === 'loop' ? 1 : e, n: f.side === 'loop' ? n : x });
+      default: p.extra.push({ f, u: f.side === 'loop' ? 1 : e, n: f.side === 'loop' ? n : x, x });
     }
   }
   return p;
@@ -186,6 +206,7 @@ export interface Preset { id: string; cat: Cat; name: string; note: string; fx: 
 const P = (cat: Cat, id: string, name: string, note: string, fx: Preset['fx'], set?: Preset['set'], by?: Preset['by']): Preset => ({ id, cat, name, note, fx, set, by });
 const F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((g: any) => { if (g.src === 'flight' || h === 'none') g.head = h; }); }, lines = (l: any, x: any) => { Object.assign(l, x); l.legs?.forEach((g: any) => { for (const k of ['width', 'color', 'dash', 'height']) if (k in x) delete g[k]; }); };
 const plane = (l: any) => { if (l.head === 'none' || l.head === 'dot' || l.head === 'paper') heads(l, 'plane'); };
+const plainText = (l: any) => { l.style.look = 'plain'; };
 const line3 = (l: any) => { l.line = Math.max(3.5, l.line); l.fill = Math.min(l.fill, .12); l.dim = 0; }, full = (l: any) => { l.fill = Math.max(.5, l.fill); }, calm = (l: any) => { l.dim = 0; l.fill = Math.min(l.fill, .08); l.glow = Math.min(l.glow, .3); l.line = Math.min(l.line, 2.5); };
 export const PRESETS: Preset[] = [
   P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
@@ -269,6 +290,27 @@ export const PRESETS: Preset[] = [
   P('text', 't-pop', 'Elastic pop', 'Springs open', () => [F('spring')]),
   P('text', 't-third', 'Documentary lower third', 'A bar grows, name and second line slide out of it', () => [F('third')], l => { l.style.look = 'plain'; l.style.tracking = Math.min(l.style.tracking, .02); }),
   P('text', 't-callout', 'Geographic callout', 'A line runs from the place to the text', () => [F('callout')], l => { l.style.look = 'plain'; }),
+
+  P('text', 't-lines', 'Line by line', 'Every line rises out of its own edge', () => [F('lines')]),
+  P('text', 't-flip', 'Standing letters', 'Letters tilt up from flat to upright', () => [F('flip')]),
+  P('text', 't-write', 'Ink outline', 'A pen follows the letters, then ink fills them', () => [F('write')], plainText),
+  P('text', 't-split', 'Two halves', 'Upper and lower halves slide in and meet', () => [F('split')], plainText),
+  P('text', 't-shutters', 'Shutters', 'Opens in thin horizontal slats', () => [F('shutters')], plainText),
+  P('text', 't-scramble', 'Decoding', 'Random signs settle into the text', () => [F('scramble')], plainText),
+  P('text', 't-marker', 'Marker pen', 'A stroke of colour with the words on it', () => [F('marker')], plainText),
+  P('text', 't-count', 'Counting number', 'The number in the text counts up', () => [F('count')]),
+  P('text', 't-curve', 'Curved title', 'Opens along an arc, as on old maps', () => [F('curve')], plainText),
+  P('text', 't-underline', 'Rises from a line', 'A line is drawn and the words come out of it', () => [F('underline')], plainText),
+  P('text', 't-stamp', 'Rubber stamp', 'Hits the map and leaves worn ink', () => [F('stamp')], l => { plainText(l); }),
+  P('text', 't-unfold', 'Opens from the middle', 'Two bars part and uncover it', () => [F('unfold')], plainText),
+  P('text', 't-glitch', 'Glitch', 'Broken colour slices snap into place', () => [F('glitch')], plainText),
+  P('text', 't-liquid', 'Fills like water', 'An empty outline fills with a moving surface', () => [F('liquid')], plainText),
+  P('text', 't-roll', 'Rolling letters', 'Letters roll like an old departure board', () => [F('roll')], plainText),
+  P('text', 't-scatter', 'Letters fly together', 'Loose letters turn and find their place', () => [F('scatter')], plainText),
+  P('text', 't-slam', 'Words slam in', 'One word at a time, large to small', () => [F('zoomwords')], plainText),
+  P('text', 't-wave', 'Waving letters', 'Keeps moving like a flag', () => [F('fade', { dur: .6 }), F('wave')], plainText),
+  P('text', 't-gleam', 'Light over the letters', 'A bright band crosses the text', () => [F('fade', { dur: .8 }), F('gleam')], plainText),
+  P('text', 't-surface', 'Printed on the ground', 'Lies on the land and turns with the map', () => [F('fade', { dur: 1.2 }), F('surface')], plainText),
 
   P('marker', 'm-drop', 'Drop pin', 'Falls from the sky and settles', () => [F('drop')], l => { l.shape = 'pin'; }),
   P('marker', 'm-bounce', 'Bounce', 'Keeps hopping on its place', () => [F('grow', { dur: .4 }), F('bounce')], l => { l.shape = 'pin'; }),
