@@ -80,10 +80,10 @@ export interface HighlightLayer extends LayerBase { type: 'highlight'; place: st
   progress?: number; extrude?: number; dash?: 'solid' | 'dashed'; shadow?: number; /** Border colour, when it differs from the fill. */ lineColor?: string }
 export type FontId = 'archivo' | 'wide' | 'caslon' | 'kufi';
 export interface TextStyle { font: FontId; size: number; weight: number; tracking: number; caps: boolean; look: 'plain' | 'tag' }
-export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target'; size: number; text: string; style: TextStyle }
+export interface MarkerLayer extends LayerBase { type: 'marker'; lng: number; lat: number; shape: 'pulse' | 'pin' | 'dot' | 'target' | 'ink' | 'kasbah' | 'rose' | 'seal'; size: number; text: string; style: TextStyle }
 export interface LabelLayer extends LayerBase { type: 'label'; lng: number; lat: number; text: string; sub: string; style: TextStyle }
 export type Transport = 'plane' | 'car' | 'bus' | 'moto' | 'bike' | 'walk' | 'train' | 'ship';
-export type Head = 'none' | 'dot' | 'boat' | 'icon' | 'paper' | Transport;
+export type Head = 'none' | 'dot' | 'boat' | 'icon' | 'paper' | 'camel' | 'sail' | Transport;
 export type Dash = 'solid' | 'dashed' | 'dotted';
 export type LegCam = 'follow' | 'wide' | 'top';
 export interface Stop { lng: number; lat: number; name: string; place?: string; }

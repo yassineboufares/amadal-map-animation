@@ -1,5 +1,5 @@
 /* Labels, markers, routes and images, drawn in 2D over the map at any resolution. */
-import { sheetOver, sheetUnder } from './paper';
+import { rose, sheetOver, sheetUnder } from './paper';
 import type { Feature } from 'geojson';
 import { borders, focus, type Ground } from './trace';
 import type { Cam, EffectLayer, Fx, Head, Layer, LngLat, Look, RouteLayer, ShapeLayer, TextStyle } from './types';
@@ -7,6 +7,7 @@ import { clamp, lifeDur, lifeStart } from './types';
 import { DEG, RE, attach, flatProjector, heading, projector, radiusPx, type Projector } from './camera';
 import { ahead, arcHeight, arrival, locate, lod, along, progressAt, routeAt, routePath, type Part } from './routes';
 import { active, area, fxV, hasFx, phaseOf, pose, roundOf, springy, warp, type Pose } from './fx';
+import { NOLINE, camel, dhow, kasbah, seal, wayOver, wayUnder, type Way } from './way';
 import { TYPE, counted, typed, type Setter } from './type';
 import { resolve } from './props';
 import './motion';   // tells the camera how to run its movements
@@ -55,12 +56,12 @@ export function draw(c: DrawCtx, layers: Layer[]) {
     const [bw, bh] = l.ax || l.ay || z?.masks.length ? extent(g, l) : [0, 0]; if (bw && (l.ax || l.ay)) g.translate(-(l.ax ?? 0) * bw / 2, -(l.ay ?? 0) * bh / 2);
     if (z?.masks.length) for (const k of z.masks) cover(g, k, bw, bh, l);
     if (l.type === 'marker') {
-      const lock = z?.extra.find(e => e.f.k === 'lock'), call = z?.extra.find(e => e.f.k === 'callout'); marker(g, l.shape, l.size, l.color, p, l.dur - p.local); if (lock) brackets(g, l.size, lock.f, lock.u, l.color);
+      const lock = z?.extra.find(e => e.f.k === 'lock'), call = z?.extra.find(e => e.f.k === 'callout'), pen = z?.extra.find(e => e.f.k === 'sketch' || e.f.k === 'press'); if (l.shape === 'kasbah') kasbah(g, l.size / 62, pen?.u ?? p.i, '#3a2413', l.color); else if (l.shape === 'rose') rose(g, l.size * .5, pen?.u ?? p.i, 0, '#3a2413', l.color, '#f3e6c6'); else if (l.shape === 'seal') seal(g, l.size * .5, 1, pen?.x ?? p.i, l.color); else if (l.shape === 'ink') inkDot(g, l.size, pen?.u ?? p.i, l.color); else marker(g, l.shape, l.size, l.color, p, l.dur - p.local); if (lock) brackets(g, l.size, lock.f, lock.u, l.color);
       if (l.text) {
         const k = z ? (l.inAnim === 'none' ? 1 : p.i) : clamp((p.local - Math.min(.35, l.inDur * .5)) / Math.max(.25, l.inDur), 0, 1);
         if (call) callout(g, call.f, call.u, l.text, '', l.style, '#ffffff', c.lightMap); else {
           g.globalAlpha = p.o * (l.opacity ?? 1) * q.vis * (z?.a ?? 1) * (l.inAnim === 'none' ? 1 : 1 - (1 - k) ** 3);
-          const gap = l.shape === 'pin' ? l.size * .55 + 8 : l.size * .5 + 10;
+          const gap = l.shape === 'kasbah' || l.shape === 'rose' || l.shape === 'seal' ? l.size * .62 : l.shape === 'pin' ? l.size * .55 + 8 : l.size * .5 + 10;
           text(g, l.text, '', l.style, l.inAnim === 'none' ? 1 : k, 'rise', c.lightMap, gap + (l.inAnim === 'none' ? 0 : ((1 - k) ** 2) * -10), l.shape === 'pin' ? -l.size * 1.05 : 0, 'left', '#ffffff', z); }
       }
     } else if (l.type === 'label') {
@@ -158,6 +159,8 @@ export function extent(g: G, l: Layer): [number, number] {
 const rr = (g: G, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
 function dot(g: G, x: number, y: number, r: number, c: string) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = c; g.fill(); }
 
+/** A place on a drawn map: a ring and a dot of ink, not quite round. */
+function inkDot(g: G, z: number, u: number, col: string) { const R = z * .24; g.save(); g.strokeStyle = g.fillStyle = col; g.lineCap = 'round'; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.4 - 1.2; if (i / 40 > u * 1.5) break; const r = R * (1 + .05 * Math.sin(a * 3)); g.lineWidth = z * (.035 + .03 * Math.abs(Math.sin(a * 1.5))); g.beginPath(); g.arc(0, 0, r, a, a + .2); g.stroke(); } const k = clamp(u * 2 - 1, 0, 1); g.beginPath(); g.ellipse(0, 0, z * .1 * k, z * .092 * k, .4, 0, 7); g.fill(); g.restore(); }
 function marker(g: G, shape: string, z: number, color: string, p: Phase, left: number) {
   const s = p.i >= 1 ? 1 : Math.max(0, back(p.i)), a = g.globalAlpha;
   g.globalAlpha = Math.min(1, p.i * 5) * a / Math.max(1 - (1 - p.i) ** 3, 1e-4);
@@ -237,12 +240,15 @@ function route(c: DrawCtx, P: Projector, l: RouteLayer, p: Phase, m: number) {
   /** Pieces of the way between two distances, whichever parts they cross. */
   const span = (x: number, y: number) => { const out: Q[][] = []; r.parts.forEach((q, i) => { const u = Math.max(0, x - before[i]), v = Math.min(q.total, y - before[i]); if (v > u && q.total > 0) out.push(...run(i, v, false, u)); }); return out; };
   const comet = fxOf('comet'), fading = fxOf('fadetrail'), len = comet ? fxV(comet, 'len') : fading ? fxV(fading, 'len') : l.trail ?? 0, tail = len > 0 && len < 1 ? Math.max(0, D - len * total) : 0, march = fxOf('march'), twin = fxOf('double'), shine = fxOf('glowtrail'), ground = fxOf('shadowline');
-  g.save(); g.globalAlpha = base * a;
+  g.save(); g.globalAlpha = base * a; const fan = l.pts.length > 2 && !!fxOf('fan');
+  const spanFlat = (x: number, y: number) => { const out: Q[][] = []; r.parts.forEach((q, i) => { const u = Math.max(0, x - before[i]), v = Math.min(q.total, y - before[i]); if (v > u && q.total > 0) out.push(...run(i, v, true, u)); }); return out; }, place = (d: number, low0 = false): Q | null => { d = clamp(d, 0, total); let i = r.parts.length - 1; while (i > 0 && d < before[i]) i--; const q = r.parts[i], e = d - before[i]; if (!q || q.pts.length < 2) return null; const z = proj(along(q, e), low0 ? 0 : alt(q, e, q.leg?.height ?? l.height)); return z && z.vis > .5 ? z : null; };
+  const way: Way = { g, l, t: c.t, base: base * a, m, D, total, w: (r.parts[here.i]?.leg?.width ?? l.width) * m, col: r.parts[here.i]?.leg?.color ?? l.color, span: (x, y, low0) => low0 ? spanFlat(x, y) : span(x, y), at: place, stop: i => { const q = l.pts[i], z = q && P(q.lng, q.lat, c.elev(q.lng, q.lat)); return z && z.vis > .3 ? z : null; }, km: x => x * RE / 1000, done: f >= 1, label: (str, x, y, size, col) => { g.save(); g.font = `650 ${size}px "Archivo Variable"${FALLBACK}`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (lum(col) > .4) { g.shadowColor = 'rgba(4,10,20,.8)'; g.shadowBlur = size * .4; } g.fillStyle = col; g.fillText(str, x, y); g.restore(); } };
+  if (!only || only === 'line') wayUnder(way, fx, x => phaseOf(x, l, c.t), x => roundOf(x, l, c.t) ?? 0);
   if (!only || only === 'line') r.parts.forEach((q, i) => {
     const w = (q.leg?.width ?? l.width) * m, col = q.leg?.color ?? l.color, d = q.leg?.dash ?? l.dash, n = march ? roundOf(march, l, c.t) ?? 0 : 0, mk = march ? [w * fxV(march, 'dash') * .7, w * fxV(march, 'gap') * .9] : null, dash = mk ?? (d === 'dashed' ? [w * 3.2, w * 2.6] : d === 'dotted' ? [.01, w * 2.3] : []), glow = l.glow ?? 1;
     if (l.ghost) stroke(run(i, q.total, false), w * .5, 'rgba(255,255,255,.28)', [w * .01, w * 2]); if (i > here.i || w <= 0) return; const to = i < here.i ? q.total : here.d; if (to <= 0) return; const from = Math.max(0, tail - before[i]); if (from >= to) return;
-    if (q.arc && (!comet || ground)) stroke(run(i, to, true, from), w * (ground ? 1.1 : 1.3), ground ? `rgba(0,0,0,${Math.min(.7, .42 * ground.power)})` : 'rgba(0,0,0,.22)', ground ? [w * 1.6, w * 1.9] : []);
-    if (comet || fading) return; const line = run(i, to, false, from), shift = -(l.dashShift ?? 0) * m - (mk ? n * (mk[0] + mk[1]) * march!.power * 1.6 : 0), solid = !dash.length;
+    const other = fx.some(x => NOLINE.has(x.k)); if (q.arc && (!comet || ground) && !fan) stroke(run(i, to, true, from), w * (ground ? 1.1 : 1.3), ground ? `rgba(0,0,0,${Math.min(.7, .42 * ground.power)})` : 'rgba(0,0,0,.22)', ground ? [w * 1.6, w * 1.9] : []);
+    if (comet || fading || other || fan) return; const line = run(i, to, false, from), shift = -(l.dashShift ?? 0) * m - (mk ? n * (mk[0] + mk[1]) * march!.power * 1.6 : 0), solid = !dash.length;
     if (glow > 0) { stroke(line, w * (1 + 2.4 * Math.min(1.6, glow)), rgba(col, Math.min(.6, .10 * glow))); stroke(line, w * (1 + Math.min(1.6, glow)), rgba(col, Math.min(.7, .16 * glow))); }
     if (shine) { const k = shine.power * (.72 + .28 * Math.sin((roundOf(shine, l, c.t) ?? 0) * Math.PI * 2)), sc = shine.color ?? col; for (const [x, y] of [[7, .06], [4.4, .11], [2.6, .22]]) stroke(line, w * x * (.8 + .2 * k), rgba(sc, Math.min(.9, y * k))); }
     if (twin) { const o = w * fxV(twin, 'gap') * .5, wt = Math.max(1, w * .55); for (const s of [-1, 1]) { const b = beside(line, o * s); stroke(b, wt + 2 * m, 'rgba(10,16,26,.4)'); stroke(b, wt, s < 0 || !twin.color ? col : twin.color, dash, shift); } return; }
@@ -262,18 +268,21 @@ function route(c: DrawCtx, P: Projector, l: RouteLayer, p: Phase, m: number) {
     g.save(); g.translate(s.x, s.y); g.scale(m, m); g.globalAlpha = base * a * s.vis * k; const b = back(k); g.save(); g.scale(b, b); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 8; dot(g, 0, 0, 10, '#fff'); g.shadowBlur = 0; dot(g, 0, 0, 6.5, l.legs?.[Math.min(i, l.legs.length - 1)]?.color ?? l.color); g.restore();
     if (q.name) text(g, q.name, '', l.style, k, 'none', c.lightMap, 0, -l.style.size * 1.15 - 8, 'center', c.lightMap && l.style.look === 'plain' ? '#1b2533' : '#ffffff'); g.restore();
   });
-  const part = r.parts[here.i], head = part.leg?.head ?? l.head, tip = fxOf('tip'); if (tip && (!only || only === 'head') && f > 0 && f < 1 && part.pts.length > 1) { const q = proj(along(part, here.d), alt(part, here.d, part.leg?.height ?? l.height)); if (q && q.vis > .5) { const R = (part.leg?.width ?? l.width) * m * 3.4 * tip.power, col = tip.color ?? l.color, z = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, R); z.addColorStop(0, '#fff'); z.addColorStop(.22, 'rgba(255,255,255,.95)'); z.addColorStop(.4, rgba(col, .6)); z.addColorStop(1, rgba(col, 0)); g.fillStyle = z; g.beginPath(); g.arc(q.x, q.y, R, 0, 7); g.fill(); } }
-  if (head !== 'none' && (!only || only === 'head') && part.pts.length > 1 && (f > 0 || l.legs) && (f < 1 || head !== 'dot')) {
+  const part = r.parts[here.i], head = part.leg?.head ?? l.head; if ((!only || only === 'head') && head !== 'none') wayOver(way, fx, (d, side, k) => { if (d <= 0 && f > .02 && head !== 'camel') return; const q = place(d), e = total * .008, x = place(d - e), y = place(d + e); if (!q || !x || !y) return; const ang = Math.atan2(y.y - x.y, y.x - x.x) + (l.headRot ?? 0) * DEG, z = Math.max(1, way.w / m / 5) * m * (l.headScale ?? 1) * k; g.save(); g.translate(q.x - Math.sin(ang) * side * z, q.y + Math.cos(ang) * side * z); g.globalAlpha = base * a * (l.headFade ?? 1); glyph(g, head, ang, l, z, 0, d / total * 400 + side); g.restore(); });
+  const tip = fxOf('tip'); if (tip && (!only || only === 'head') && f > 0 && f < 1 && part.pts.length > 1) { const q = proj(along(part, here.d), alt(part, here.d, part.leg?.height ?? l.height)); if (q && q.vis > .5) { const R = (part.leg?.width ?? l.width) * m * 3.4 * tip.power, col = tip.color ?? l.color, z = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, R); z.addColorStop(0, '#fff'); z.addColorStop(.22, 'rgba(255,255,255,.95)'); z.addColorStop(.4, rgba(col, .6)); z.addColorStop(1, rgba(col, 0)); g.fillStyle = z; g.beginPath(); g.arc(q.x, q.y, R, 0, 7); g.fill(); } }
+  if (head !== 'none' && !fan && (!only || only === 'head') && part.pts.length > 1 && (f > 0 || l.legs) && (f < 1 || head !== 'dot')) {
     // direction comes from two points a fixed distance apart on screen, so bends turn it smoothly and it never flips
     const hh = part.leg?.height ?? l.height, size = Math.max(1, (part.leg?.width ?? l.width) / 5) * m * (l.headScale ?? 1), reach = Math.max(14 * size, 6) / radiusPx(c.cam.zoom), look = (x: number) => { const z = ahead(l, here.i, here.d, x); if (!z) return z; const d = here.d + x; return { p: z.p, h: d >= 0 && d <= part.total ? alt(part, d, hh) : z.h * low(part, hh) }; }, q = proj(along(part, here.d), alt(part, here.d, hh)), A = look(-reach), B = look(reach), q1 = A && proj(A.p, A.h), q2 = B && proj(B.p, B.h);
     if (q && q1 && q2 && q.vis > .5 && size > 0) {
       const u = part.total > 0 ? here.d / part.total : 0, sway = fxOf('sway'), bank = fxOf('bank'), off = fxOf('springoff'), fly = part.arc ? Math.min(1, up ? .3 + .7 * Math.min(1, level(u, { ...up, power: 1 })) : 1, dn ? .3 + .7 * Math.min(1, level(1 - u, { ...dn, power: 1 })) : 1) : 1, z = size * fly * (off ? Math.max(0, .2 + .8 * springy(phaseOf(off, l, c.t, true))) : 1), ang = Math.atan2(q2.y - q1.y, q2.x - q1.x) + (l.headRot ?? 0) * Math.PI / 180, n = sway ? (roundOf(sway, l, c.t) ?? 0) * Math.PI * 2 : 0;
       let lean = 0; if (bank) { const F1 = ahead(l, here.i, here.d, -reach * 7), F2 = ahead(l, here.i, here.d, reach * 7), a1 = F1 && proj(F1.p, F1.h), a2 = F2 && proj(F2.p, F2.h); if (a1 && a2) { const x = Math.atan2(q.y - a1.y, q.x - a1.x), y = Math.atan2(a2.y - q.y, a2.x - q.x); lean = clamp((((y - x) * 180 / Math.PI + 540) % 360 - 180) * .07 * bank.power, -.95, .95); } }
       if (ground && part.arc) { const s = proj(along(part, here.d), 0); if (s && s.vis > .5) { g.save(); g.translate(s.x, s.y); g.globalAlpha = base * a * .4 * ground.power; g.fillStyle = '#000'; g.beginPath(); g.ellipse(0, 0, 20 * z, 9 * z, ang, 0, 7); g.fill(); g.restore(); } }
-      g.save(); g.translate(q.x, q.y); if (sway) g.translate(-Math.sin(ang) * Math.sin(n) * 7 * z * sway.power, Math.cos(ang) * Math.sin(n) * 7 * z * sway.power); g.globalAlpha = base * a * (l.headFade ?? 1); glyph(g, head, ang + (sway ? Math.cos(n) * .2 * sway.power : 0), l, z, lean + (sway ? Math.sin(n) * .4 * sway.power : 0)); g.restore(); }
+      const looped = fxOf('loop'); let ang1 = ang, sx = q.x, sy = q.y; if (looped) { const R = fxV(looped, 'size') * m * looped.power, at = place(total * .5), a2 = place(total * .506), all = r.parts.length ? spanLen(span(0, total)) : 1, ring = Math.PI * 2 * R, share = ring / (all + ring), en = .5 * (1 - share), u1 = D / total, zz = (u1 - en) / share; if (at && a2) { const a0 = Math.atan2(a2.y - at.y, a2.x - at.x), sg = Math.cos(a0) < 0 ? -1 : 1; if (zz >= 0 && zz <= 1) { const an = zz * Math.PI * 2; sx = at.x + Math.cos(a0) * Math.sin(an) * R + Math.sin(a0) * sg * (1 - Math.cos(an)) * R; sy = at.y + Math.sin(a0) * Math.sin(an) * R - Math.cos(a0) * sg * (1 - Math.cos(an)) * R; ang1 = a0 - an * sg; } else { const d2 = zz < 0 ? u1 / (1 - share) * total : (.5 + (u1 - en - share) / (1 - share)) * total, p2 = place(d2), p3 = place(Math.min(total, d2 + total * .006)), p1 = place(d2 - total * .006); if (p2 && p3 && p1) { sx = p2.x; sy = p2.y; ang1 = Math.atan2(p3.y - p1.y, p3.x - p1.x); } } } }
+      g.save(); g.translate(sx, sy); if (sway) g.translate(-Math.sin(ang) * Math.sin(n) * 7 * z * sway.power, Math.cos(ang) * Math.sin(n) * 7 * z * sway.power); g.globalAlpha = base * a * (l.headFade ?? 1); glyph(g, head, ang1 + (sway ? Math.cos(n) * .2 * sway.power : 0), l, z, lean + (sway ? Math.sin(n) * .4 * sway.power : 0), D / total * 400 + c.t * .001); g.restore(); }
   }
   g.restore();
 }
+const spanLen = (s: Q[][]) => { let n = 0; for (const p of s) for (let i = 1; i < p.length; i++) n += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); return Math.max(1, n); };
 const PLANE = 'M27 0C27-2.4 23-3.6 18-3.6L8.5-3.6-3-22-8-22-2.4-3.6-14-3.6-18.5-10-22-10-19.5 0-22 10-18.5 10-14 3.6-2.4 3.6-8 22-3 22 8.5 3.6 18 3.6C23 3.6 27 2.4 27 0Z';
 const CAR = 'M22-5C22-9 19-10.5 14-10.5L-15-10.5C-20-10.5-22-8-22-5L-22 5C-22 8-20 10.5-15 10.5L14 10.5C19 10.5 22 9 22 5ZM9-7.5C12-4 12 4 9 7.5L3 6C5 3 5-3 3-6ZM-9-7C-12-4-12 4-9 7L-13.5 7.5C-16 4-16-4-13.5-7.5Z';
 const BOAT = 'M28 0C20-8 8-10-6-10L-20-9C-22-4-22 4-20 9L-6 10C8 10 20 8 28 0ZM6-5L-10-5.5C-11-2-11 2-10 5.5L6 5C10 3 10-3 6-5Z';
@@ -283,7 +292,8 @@ const BIKE = 'M22-1.300C24-1.300 24 1.300 22 1.300L9 1.300 7 7.500 4.800 7.500 5
 const TRAIN = 'M34 0C33-6 28-8.500 20-8.500L-30-8.500C-32-8.500-33-7-33-5.500L-33 5.500C-33 7-32 8.500-30 8.500L20 8.500C28 8.500 33 6 34 0ZM22-5.500C26-4.500 28-2 28 0 28 2 26 4.500 22 5.500ZM-12-8.500L-12 8.500-10.500 8.500-10.500-8.500Z';
 const PAPER = 'M30 0L-22-19-11-3-22-1-22 1-11 3-22 19Z';
 let glyphs: Record<string, Path2D> | null = null;
-function glyph(g: G, kind: Head, ang: number, l: RouteLayer, s: number, lean = 0) {
+function glyph(g: G, kind: Head, ang: number, l: RouteLayer, s: number, lean = 0, ph = 0) {
+  if (kind === 'camel' || kind === 'sail') { const back = Math.cos(ang) < 0 ? -1 : 1, ink = lum(l.color) < .45 ? l.color : '#3a2413'; g.save(); g.scale(back, 1); g.rotate(clamp(Math.asin(Math.sin(ang)) * .35, -.3, .3)); if (kind === 'camel') camel(g, s * 1.05, ph, ink, '#a8432d'); else dhow(g, s * 1.15, ph * .12, ink, '#f3e6c6'); g.restore(); return; }
   const im = kind === 'icon' && l.icon ? image(l.icon) : null; if (im) { if (im.complete && im.naturalWidth) { const w = 54 * s, h = w * im.naturalHeight / im.naturalWidth; if (l.headShadow !== false) { g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; } g.rotate(ang); if (Math.abs(ang) > Math.PI / 2) g.scale(1, -1); g.drawImage(im, -w / 2, -h / 2, w, h); } return; }
   if (kind === 'dot' || kind === 'icon') { g.shadowColor = l.color; g.shadowBlur = 18; dot(g, 0, 0, 9 * s, '#fff'); return; }
   if (kind === 'walk') { if (l.headShadow !== false) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 12; } dot(g, 0, 0, 15 * s, '#101B2A'); g.shadowBlur = 0; dot(g, 0, 0, 13.5 * s, '#fff'); g.save(); g.scale(s, s); g.strokeStyle = '#101B2A'; g.lineWidth = 2.6; g.beginPath(); const k = Math.cos(ang) < 0 ? -1 : 1; g.scale(k, 1); g.moveTo(.5, -3.500); g.lineTo(-.5, 2); g.lineTo(3, 5); g.lineTo(3.500, 9); g.moveTo(-.5, 2); g.lineTo(-3.500, 8.500); g.moveTo(.5, -3); g.lineTo(4.500, 0); g.moveTo(.3, -3); g.lineTo(-4, -.5); g.stroke(); dot(g, 1.200, -7.500, 2.300, '#101B2A'); g.restore(); return; }

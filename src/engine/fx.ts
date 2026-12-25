@@ -125,6 +125,30 @@ export const FX: FxKind[] = [
   { id: 'radarA', name: 'Radar at departure', for: R, side: 'in', dur: 2.2, ease: 'out', part: 'depart-ring', colors: 1, ctl: [C('size', 'Size', 40, 500, 5, 150, 'px')] },
   { id: 'radarB', name: 'Radar at arrival', for: R, side: 'out', dur: 2.2, ease: 'out', part: 'arrive-ring', colors: 1, ctl: [C('size', 'Size', 40, 500, 5, 170, 'px')] },
   { id: 'shadowline', name: 'Shadow on the ground', for: R, side: 'loop', dur: 0, part: 'ground' },
+  { id: 'contrail', name: 'Vapour trails', for: R, side: 'loop', dur: 0, part: 'line', ctl: [C('len', 'Length', .05, 1, .01, .5)] },
+  { id: 'stems', name: 'Height lines', for: R, side: 'loop', dur: 0, part: 'stems', colors: 1, ctl: [C('n', 'Lines', 4, 60, 1, 22)] },
+  { id: 'gates', name: 'Gates of light', for: R, side: 'loop', dur: 0, part: 'gates', colors: 1, ctl: [C('n', 'Gates', 1, 14, 1, 5), C('size', 'Size', 15, 160, 1, 58, 'px')] },
+  { id: 'loop', name: 'Loop in the air', for: R, side: 'loop', dur: 0, part: 'line', ctl: [C('size', 'Size', 20, 240, 5, 95, 'px')] },
+  { id: 'formation', name: 'Formation', for: R, side: 'loop', dur: 0, part: 'group', ctl: [C('n', 'Others', 1, 4, 1, 4), C('gap', 'Distance', .4, 3, .1, 1.2)] },
+  { id: 'fan', name: 'All at once from one place', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('height', 'Height', 0, 2, .05, .8)] },
+  { id: 'ticks', name: 'Distance scale', for: R, side: 'loop', dur: 0, part: 'scale', colors: 1, ctl: [C('n', 'Numbers', 2, 12, 1, 5)] },
+  { id: 'runway', name: 'Runway lights', for: R, side: 'loop', dur: 0, part: 'runway', colors: 1, ctl: [C('size', 'Size', 60, 600, 5, 210, 'px')] },
+  { id: 'road', name: 'Road is built', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('width', 'Width', 1, 8, .1, 3)] },
+  { id: 'rail', name: 'Railway is laid', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('width', 'Width', 1, 8, .1, 2.6)] },
+  { id: 'steps', name: 'Footprints', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('gap', 'Step', 2, 14, .1, 4.4)] },
+  { id: 'miles', name: 'Milestones', for: R, side: 'loop', dur: 0, part: 'scale', colors: 1, ctl: [C('n', 'Stones', 2, 14, 1, 6)] },
+  { id: 'brushline', name: 'Brush stroke', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('width', 'Width', 1, 14, .1, 5)] },
+  { id: 'chevrons', name: 'Moving arrows', for: R, side: 'loop', dur: 0, every: .5, part: 'line', colors: 1, ctl: [C('gap', 'Distance', 2, 14, .1, 4.6)] },
+  { id: 'stitch', name: 'Stitches', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('gap', 'Distance', 1.5, 8, .1, 2.8)] },
+  { id: 'straighten', name: 'Straight line becomes the road', for: R, side: 'in', dur: 2.8, ease: 'inout', part: 'line', colors: 1 },
+  { id: 'wake', name: 'Bow waves', for: R, side: 'loop', dur: 0, part: 'behind', ctl: [C('len', 'Length', .03, .8, .01, .3)] },
+  { id: 'convoy', name: 'Convoy', for: R, side: 'loop', dur: 0, part: 'group', ctl: [C('n', 'Vehicles', 2, 9, 1, 4), C('gap', 'Distance', .01, .2, .005, .065)] },
+  { id: 'dust', name: 'Dust', for: R, side: 'loop', dur: 0, part: 'behind', colors: 1, ctl: [C('len', 'Length', .03, .6, .01, .2)] },
+  { id: 'caravan', name: 'Caravan', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('n', 'Camels', 1, 12, 1, 5), C('gap', 'Distance', .01, .2, .002, .055)] },
+  { id: 'voyage', name: 'Sea voyage', for: R, side: 'loop', dur: 0, part: 'behind', colors: 1 },
+  { id: 'campaign', name: 'Advancing arrow', for: R, side: 'loop', dur: 0, part: 'line', colors: 1, ctl: [C('width', 'Width', 2, 24, .5, 9)] },
+  { id: 'sketch', name: 'Drawn with a pen', for: M, side: 'in', dur: 1.8, ease: 'inout', part: 'scale', sides: both },
+  { id: 'press', name: 'Pressed in wax', for: M, side: 'in', dur: 1.1, ease: 'linear', part: 'scale' },
 ];
 const byId = new Map(FX.map(f => [f.id, f]));
 export const fxKind = (k: string) => byId.get(k)!;
@@ -208,6 +232,7 @@ const F = makeFx, heads = (l: any, h: string) => { l.head = h; l.legs?.forEach((
 const plane = (l: any) => { if (l.head === 'none' || l.head === 'dot' || l.head === 'paper') heads(l, 'plane'); };
 const plainText = (l: any) => { l.style.look = 'plain'; };
 const line3 = (l: any) => { l.line = Math.max(3.5, l.line); l.fill = Math.min(l.fill, .12); l.dim = 0; }, full = (l: any) => { l.fill = Math.max(.5, l.fill); }, calm = (l: any) => { l.dim = 0; l.fill = Math.min(l.fill, .08); l.glow = Math.min(l.glow, .3); l.line = Math.min(l.line, 2.5); };
+const air = (l: any) => { lines(l, { dash: 'solid', trail: 0, height: .55, glow: .6 }); l.ghost = false; plane(l); }, still = (l: any) => { lines(l, { dash: 'solid', trail: 0, glow: .3 }); l.ghost = false; }, old = (l: any) => { lines(l, { color: '#5a2a16', glow: 0, trail: 0, width: 5, height: 0 }); l.ghost = false; oldName(l); }, oldName = (l: any) => { l.style = { ...l.style, font: /[\u0600-\u06ff]/.test(l.text ?? '') ? 'kufi' : 'caslon', look: 'plain', caps: false, tracking: .02 }; };
 export const PRESETS: Preset[] = [
   P('route', 'r-classic', 'Classic flight', 'A plane draws a clean arc over a dotted guide', () => [F('bank', { power: .6 })], l => { lines(l, { width: 5, dash: 'solid', height: .35, glow: .6, trail: 0 }); l.ghost = true; plane(l); }),
   P('route', 'r-arc', 'Cinematic arc', 'A high arc with its shadow on the ground', () => [F('shadowline'), F('bank'), F('ramp', { power: .45 })], l => { lines(l, { width: 6, dash: 'solid', height: .95, glow: 1.2, trail: 0 }); l.ghost = false; plane(l); }, ['air']),
@@ -224,6 +249,37 @@ export const PRESETS: Preset[] = [
   P('route', 'r-draw', 'Progressive draw', 'Only the line, led by a point of light', () => [F('tip')], l => { lines(l, { dash: 'solid', trail: 0 }); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); l.ghost = false; }),
   P('route', 'r-radar', 'Radar departure and arrival', 'A radar ring opens at both ends', () => [F('radarA'), F('radarB')]),
   P('route', 'r-doc', 'Minimal documentary', 'A hairline and a small dot, nothing else', () => [F('fade', { dur: .6 })], l => { lines(l, { width: 2, glow: 0, dash: 'solid', height: .18, color: '#FFFFFF', trail: 0 }); heads(l, 'dot'); l.headScale = .45; l.ghost = false; if (l.style) l.style.look = 'plain'; }),
+
+  P('flight', 'w-contrail', 'Vapour trails', 'Two white trails spread and fade behind the engines', () => [F('contrail'), F('bank')], l => { air(l); lines(l, { glow: 0, height: .4 }); }, ['air']),
+  P('flight', 'w-stems', 'Altitude profile', 'Fine lines hang from the arc down to its track on the ground', () => [F('stems')], l => { air(l); lines(l, { height: .9, glow: .4 }); }, ['air']),
+  P('flight', 'w-gates', 'Gates of light', 'Flies through rings that flash as it passes', () => [F('gates')], l => { air(l); lines(l, { height: .5 }); }, ['air']),
+  P('flight', 'w-loop', 'Loop', 'Flies one full loop half way', () => [F('loop')], l => { air(l); lines(l, { height: .3 }); }, ['air']),
+  P('flight', 'w-formation', 'Formation', 'Five planes keep their places in a V', () => [F('formation'), F('fadetrail')], l => { air(l); }, ['air']),
+  P('flight', 'w-fan', 'One to many', 'Lines leave the first stop for all the others together', () => [F('fan')], l => { air(l); }, ['air']),
+  P('flight', 'w-ticks', 'Distance scale', 'A ruler along the way and a running number of kilometres', () => [F('ticks')], l => { air(l); lines(l, { glow: 0, width: 4 }); }),
+  P('flight', 'w-runway', 'Final approach', 'Runway lights lead it down', () => [F('landing'), F('runway')], l => { air(l); lines(l, { height: .45 }); }, ['air']),
+  P('route', 'y-road', 'Road building', 'Tarmac with a dashed centre line grows ahead of you', () => [F('road')], still),
+  P('route', 'y-rail', 'Railway', 'Sleepers drop, then the rails close behind them', () => [F('rail')], still),
+  P('route', 'y-steps', 'Footprints', 'Left, right, left, right', () => [F('steps')], l => { still(l); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); }),
+  P('route', 'y-miles', 'Milestones', 'Stones with the distance rise beside the road', () => [F('miles')], still),
+  P('route', 'y-brush', 'Brush stroke', 'One wide stroke that runs dry', () => [F('brushline')], l => { still(l); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); }),
+  P('route', 'y-chevrons', 'Moving arrows', 'Arrows keep streaming towards the destination', () => [F('chevrons')], still),
+  P('route', 'y-stitch', 'Stitched', 'Sewn onto the map, cross by cross', () => [F('stitch')], l => { still(l); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); }),
+  P('route', 'y-morph', 'Straight to real road', 'A straight line bends into the true road', () => [F('straighten')], l => { still(l); l.head = 'none'; l.legs?.forEach((g: any) => { g.head = 'none'; }); }, ['road', 'rail', 'sea']),
+  P('route', 'y-wake', 'Bow waves', 'Waves open behind a ship', () => [F('wake'), F('fadetrail')], l => { still(l); heads(l, 'ship'); }),
+  P('route', 'y-convoy', 'Convoy', 'Several vehicles drive one behind the other', () => [F('convoy')], l => { still(l); if (l.head === 'none' || l.head === 'dot') heads(l, 'car'); }),
+  P('route', 'y-dust', 'Dust trail', 'Dust rises from a desert track', () => [F('dust'), F('fadetrail')], l => { still(l); if (l.head === 'none' || l.head === 'dot') heads(l, 'car'); }),
+
+  P('history', 'e-caravan', 'Caravan', 'Loaded camels walk along a dotted trail', () => [F('caravan')], l => { old(l); heads(l, 'camel'); }),
+  P('history', 'e-voyage', 'Sea voyage', 'A dhow under sail with small waves behind it', () => [F('voyage')], l => { old(l); lines(l, { dash: 'dashed', width: 3 }); heads(l, 'sail'); }),
+  P('history', 'e-campaign', 'Advancing arrow', 'A broad arrow grows across the land', () => [F('campaign')], l => { old(l); lines(l, { color: '#9b2f22' }); l.head = 'none'; l.stops = false; l.legs?.forEach((g: any) => { g.head = 'none'; }); }),
+  P('history', 'e-inscription', 'Inscription', 'Old lettering written with a pen', () => [F('write', { dur: 3, color: '#3a2413' })], l => { l.style = { ...l.style, font: 'caslon', look: 'plain', tracking: .06 }; l.color = '#3a2413'; }),
+  P('history', 'e-year', 'Year counter', 'Runs from one year to another, both are yours to set', () => [F('count', { dur: 4, v: { from: 1300, to: 1591 } })], l => { if (!/\d/.test(l.text)) l.text = '1591'; l.style = { ...l.style, font: 'caslon', look: 'plain', tracking: .04 }; l.color = '#3a2413'; }),
+  P('history', 'e-kasbah', 'Fortress', 'A clay fortress is drawn on its place', () => [F('sketch')], l => { l.shape = 'kasbah'; l.size = Math.max(l.size, 92); l.color = '#c98a4b'; oldName(l); }),
+  P('history', 'e-seal', 'Wax seal', 'A seal comes down and presses its star into the wax', () => [F('press')], l => { l.shape = 'seal'; l.size = Math.max(l.size, 92); l.color = '#a3261f'; oldName(l); }),
+  P('history', 'e-compass', 'Compass rose', 'Opens point by point', () => [F('sketch', { dur: 2.4 })], l => { l.shape = 'rose'; l.size = Math.max(l.size, 240); l.color = '#a3261f'; l.text = ''; }),
+  P('history', 'e-realm', 'Old realm', 'A hatched border closes and ink soaks into the land', () => [F('hachure'), F('ink', { at: .8, dur: 3 })], l => { l.color = '#a8432d'; l.lineColor = '#5a2a16'; l.line = 3; l.fill = .38; l.glow = 0; l.dim = 0; }),
+  P('history', 'e-place', 'Ink dot', 'A pen circles the place and marks it', () => [F('sketch', { dur: 1 })], l => { l.shape = 'ink'; l.size = Math.max(l.size, 70); l.color = '#3a2413'; oldName(l); }),
 
   P('border', 'b-trace', 'Border draw', 'Drawn from one place, pick it on the map', () => [F('trace')], line3),
   P('border', 'b-dual', 'Two directions', 'Leaves one place both ways and meets on the far side', () => [F('dual')], line3),
@@ -328,7 +384,7 @@ export const PRESETS: Preset[] = [
   { ...P('marker', 'm-sequence', 'Sequential pins', 'All points of the scene drop one after another', () => [F('drop')], l => { l.shape = 'pin'; }), all: true },
   P('marker', 'm-lock', 'Target lock', 'Corners close in on the place', () => [F('fade', { dur: .3 }), F('lock')], l => { l.shape = 'dot'; }),
 ];
-export const presetsFor = (t: Layer['type']) => PRESETS.filter(p => t === 'highlight' && ['border', 'fill', 'focus'].includes(p.cat) || t === 'route' && p.cat === 'flight' || p.cat === (t === 'route' ? 'route' : t === 'marker' ? 'marker' : t === 'label' ? 'text' : '') || (p.cat === 'text' && (t === 'image' || t === 'shape') && p.fx().every(f => fxKind(f.k).for.includes(t))));
+export const presetsFor = (t: Layer['type']) => PRESETS.filter(p => t === 'highlight' && ['border', 'fill', 'focus'].includes(p.cat) || t === 'route' && p.cat === 'flight' || p.cat === 'history' && p.fx(undefined).every(f => fxKind(f.k).for.includes(t)) || p.cat === (t === 'route' ? 'route' : t === 'marker' ? 'marker' : t === 'label' ? 'text' : '') || (p.cat === 'text' && (t === 'image' || t === 'shape') && p.fx().every(f => fxKind(f.k).for.includes(t))));
 export const suits = (p: Preset, l: Layer) => { if (!presetsFor(l.type).includes(p)) return false; if (l.type !== 'route' || !p.by) return true; const m = l.legs?.length ? l.legs.map(g => travelMode(g.by)) : [l.mode === 'arc' ? 'air' as const : 'road' as const]; return m.some(x => p.by!.includes(x)); };
 /** Adds animations to an element. One that works on the same part takes the place of the old one, the others stay. */
 export function addFx(l: Layer, fx: Fx[], at?: number, dur?: number) {
