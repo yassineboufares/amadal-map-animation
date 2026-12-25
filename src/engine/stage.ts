@@ -107,7 +107,7 @@ export class Stage {
     }
     const z = c.zoom, box = this.mapBox.style, f = this.css; if (box.filter !== f) box.filter = f; if (l.style !== 'street' && l.roads && !clear) for (const s of this.streetLayers) if (s.kind === 'road') m.setPaintProperty(s.id, (s.type === 'fill' ? 'fill' : 'line') + '-opacity' as any, l.roads);
     m.setPaintProperty('b:line', 'line-width', 1.5); m.setPaintProperty('b:line', 'line-opacity', l.borders); m.setPaintProperty('b:coast', 'line-width', 1.1); m.setPaintProperty('b:coast', 'line-opacity', l.style === 'satellite' || l.style === 'street' || l.style === 'paper' ? 0 : l.borders * .6);
-    m.setPaintProperty('g:clouds', 'raster-opacity', l.clouds * (1 - smooth(3, 5.6, c.zoom)) * .9);
+    m.setLayoutProperty('g:clouds', 'visibility', l.clouds > 0 && c.zoom < 5.6 ? 'visible' : 'none'); m.setPaintProperty('g:clouds', 'raster-opacity', l.clouds * (1 - smooth(3, 5.6, c.zoom)) * .9);
     // 3D ground takes most of the drawing time, so it starts where a mountain is about two points tall, and rises in steps too small to see
     const v = l.relief * Math.round(smooth(4.2, 5.4, z) * 16) / 16;
     if (v !== this.exag) { this.exag = v; m.setTerrain(v > 0 ? { source: 'relief', exaggeration: v } : null); }
@@ -200,9 +200,11 @@ export class Stage {
   async settle(quiet = 15000, most = 300000) {
     let idle = 0; const t0 = performance.now(), heard = (e: any) => { if (e.tile || e.type === 'error') idle = 0; }, off = () => { this.map.off('data', heard); this.map.off('error', heard); }; this.map.on('data', heard); this.map.on('error', heard);
     const missing = () => this.waiting > 0 || [...this.hl.values()].some(x => !x.ready) || !this.map.areTilesLoaded();
+    // The map is drawn again only once what it asked for is there. Every picture that arrives would otherwise start a drawing of its own, and a slow machine never catches up.
+    const m = this.map as any, repaint = m.triggerRepaint, end = (ok: boolean) => { off(); m.triggerRepaint = repaint; return ok; }; m.triggerRepaint = () => {}; m._frameRequest?.abort?.(); m._frameRequest = null;
     for (;;) {
-      const before = missing(); this.map.redraw(); if (!before && !this.pending()) { off(); return true; }
-      if (idle > quiet || performance.now() - t0 > most) { off(); return false; } if (this.pending()) { const t = performance.now(); await this.drained(60); idle += Math.min(400, performance.now() - t); }
+      const before = missing(); this.map.redraw(); if (!before && !this.pending()) return end(true);
+      const t = performance.now(); if (idle > quiet || t - t0 > most) return end(false); if (this.pending()) { await tick(8); while (missing() && performance.now() - t < 1500) await tick(20); if (missing()) await this.drained(20); idle += Math.min(400, performance.now() - t); }
     }
   }
   /** Waits until the graphics card has finished what it was given, so slow machines never build up a queue. */

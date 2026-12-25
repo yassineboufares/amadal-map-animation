@@ -22,13 +22,17 @@ function landShapes() {
   return shapes;
 }
 const S = 256, KM = 1 / 40075;
+/** These pictures are read back, so they are painted in memory. On the graphics card every tile would wait for the whole map to be drawn first. */
+const soft2d = { willReadFrequently: true };
+/** Points far outside a tile are pulled to its surroundings, which leaves the picture as it is and the outline short. */
+const far = (v: number) => Math.max(-600, Math.min(S + 600, v));
 /** Land plus a strip of coastal water, blurred outwards. Null when the tile is far from any land. */
 function landMask(z: number, x: number, y: number): OffscreenCanvas | null {
   const n = 2 ** z, k = KM / Math.max(.2, 1 / Math.cosh(Math.PI * (1 - 2 * (y + .5) / n))), keep = .8 * k, soft = .9 * k, m = keep + soft * 3, px = S * n;
   const near = landShapes().filter(s => s.x1 > x / n - m && s.x0 < (x + 1) / n + m && s.y1 > y / n - m && s.y0 < (y + 1) / n + m); if (!near.length) return null;
-  const c = new OffscreenCanvas(S, S), g = c.getContext('2d')!, X = (v: number) => (v * n - x) * S, Y = (v: number) => (v * n - y) * S;
+  const c = new OffscreenCanvas(S, S), g = c.getContext('2d', soft2d)!, X = (v: number) => (v * n - x) * S, Y = (v: number) => (v * n - y) * S;
   if (soft * px > .4) g.filter = `blur(${Math.min(60, soft * px)}px)`; g.beginPath();
-  for (const s of near) for (const r of s.rings) { let lx = 1e9, ly = 1e9; r.forEach(([a, b], i) => { const u = X(a), v = Y(b); if (!i) g.moveTo(u, v); else if (Math.abs(u - lx) + Math.abs(v - ly) > .7) g.lineTo(u, v); else return; lx = u; ly = v; }); g.closePath(); }
+  for (const s of near) for (const r of s.rings) { let lx = 1e9, ly = 1e9; r.forEach(([a, b], i) => { const u = far(X(a)), v = far(Y(b)); if (!i) g.moveTo(u, v); else if (Math.abs(u - lx) + Math.abs(v - ly) > .7) g.lineTo(u, v); else return; lx = u; ly = v; }); g.closePath(); }
   g.lineWidth = Math.max(1, keep * 2 * px); g.lineJoin = 'round'; g.fill('nonzero'); g.stroke(); return c;
 }
 /** One slip of the connection should not leave a hole in the map, so a picture is asked for up to three times. */
@@ -47,7 +51,7 @@ export function registerImagery() {
   });
   addProtocol('hd', async (p, ac) => {
     const [z, x, y] = p.url.replace(/^.*:\/\//, '').split('/').map(Number), mask = landMask(z, x, y);
-    const c = new OffscreenCanvas(S, S), g = c.getContext('2d')!; if (!mask) return { data: await createImageBitmap(c) };
+    const c = new OffscreenCanvas(S, S), g = c.getContext('2d', soft2d)!; if (!mask) return { data: await createImageBitmap(c) };
     const r = await again(`${EOX}/${z}/${y}/${x}.jpg`, ac.signal);
     const im = await createImageBitmap(await r.blob()); g.drawImage(im, 0, 0, S, S); im.close(); sand(g); g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, 0, 0);
     return { data: await createImageBitmap(c) };

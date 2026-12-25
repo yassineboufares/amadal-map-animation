@@ -34,13 +34,21 @@ export function guard(id: string) { const w = secure(id); waiting.set(id, w); w.
 const WHY: Record<SaveError, string> = { conflict: 'This project was saved in another window after you opened it here.', full: 'This browser has no room left for the project. Delete old projects or free disk space, or keep a backup file now.', blocked: 'This browser does not let the site keep data, as private windows often do. Keep a backup file instead.', unknown: 'The browser could not write the project. Try again, or keep a backup file.' };
 const whyOf = (e: any): SaveError => /Quota/i.test(e?.name ?? '') ? 'full' : /Security|InvalidState|NotAllowed/i.test(e?.name ?? '') ? 'blocked' : 'unknown';
 /** Saves the project and answers only when the browser has it on disk. If the copy of an older version could not be made, nothing is written. `closing` skips the regular copy, for there is no time for it. `force` writes over a save from another window, which is kept as an earlier version. */
+const LAST = 'amadal-last:', unlast = (id: string) => { try { localStorage.removeItem(LAST + id); } catch { /* nothing kept */ } };
+/** Brings back what a window kept while it was closing. If the project was changed elsewhere since, it becomes a copy beside it. */
+async function recover() {
+  let ks: string[] = []; try { ks = Object.keys(localStorage).filter(k => k.startsWith(LAST)); } catch { return; }
+  for (const k of ks) try { const { was, data } = JSON.parse(localStorage.getItem(k)!) as { was: number | null; data: Project }; await tx('projects', 'readwrite', s => { const r = s.get(data.id); r.onsuccess = () => { const now = r.result?.updated ?? null; if (now === data.updated || now !== null && now === was || now === null && was === null) s.put(data); else if (now !== null) s.put({ ...data, id: data.id + '-kept', name: data.name + ' (from the closed window)' }); }; return r; }); localStorage.removeItem(k); } catch { /* stays for the next start */ }
+}
 export async function saveProject(p: Project, closing = false, force = false): Promise<SaveResult> {
   try {
     const w = waiting.get(p.id); if (w && !(closing && current.has(p.id))) await w.catch(() => secure(p.id)).then(() => { waiting.delete(p.id); }); else if (!closing && Date.now() - (copied.get(p.id) ?? Date.now()) > EVERY) await secure(p.id).catch(() => {});
     if (!copied.has(p.id)) copied.set(p.id, Date.now()); if (force) { await secure(p.id); seen.delete(p.id); } const at = Math.max(Date.now(), (seen.get(p.id) ?? 0) + 1), data = JSON.parse(JSON.stringify({ ...p, updated: at })); let clash = false, broke: unknown = null;
+    // a closing page may be gone before the database answers, so its last state is first put where it is kept at once
+    if (closing) try { localStorage.setItem(LAST + p.id, JSON.stringify({ was: seen.get(p.id) ?? null, data })); } catch { /* too big for it: the database still gets its try */ }
     // reading and writing in one step, so two windows can never pass each other in between
     await tx('projects', 'readwrite', s => { const r = s.get(p.id); r.onsuccess = () => { const was = r.result?.updated, mine = seen.get(p.id); if (was !== undefined && mine !== undefined && was !== mine) clash = true; else try { s.put(data); } catch (e) { broke = e; } }; return r; }); if (broke) throw broke;
-    if (clash) return { ok: false, why: 'conflict', text: WHY.conflict }; seen.set(p.id, at); return { ok: true, at };
+    if (clash) return { ok: false, why: 'conflict', text: WHY.conflict }; seen.set(p.id, at); if (closing) unlast(p.id); return { ok: true, at };
   } catch (e) { const why = whyOf(e); return { ok: false, why, text: WHY[why] }; }
 }
 /** The project as it is stored now, for when another window has changed it. */
@@ -50,7 +58,7 @@ export const forget = (id: string) => { seen.delete(id); };
 /** Room used and room left, and whether the browser has promised not to clean it up by itself. */
 export async function room(): Promise<{ used: number; most: number; kept: boolean } | null> { try { const e = await navigator.storage.estimate(); return { used: e.usage ?? 0, most: e.quota ?? 0, kept: await navigator.storage.persisted() }; } catch { return null; } }
 export const askToKeep = () => { void navigator.storage?.persisted?.().then(k => k || navigator.storage.persist()).catch(() => {}); };
-export const listProjects = (): Promise<Project[]> => tx<Project[]>('projects', 'readonly', s => s.getAll()).then(l => l.map(p => { if (p.v === 3) current.add(p.id); return upgrade(p); }).sort((a, b) => b.updated - a.updated), () => []);
+export const listProjects = (): Promise<Project[]> => recover().then(() => tx<Project[]>('projects', 'readonly', s => s.getAll())).then(l => l.map(p => { if (p.v === 3) current.add(p.id); return upgrade(p); }).sort((a, b) => b.updated - a.updated), () => []);
 export const deleteProject = (id: string) => { seen.delete(id); return tx('projects', 'readwrite', s => s.delete(id)).catch(() => {}); };
 export interface Preset { id: string; name: string; kind: 'camera' | 'element' | 'style' | 'motion'; data: any }
 export const savePreset = (p: Preset) => tx('presets', 'readwrite', s => s.put(p)).catch(() => {});
