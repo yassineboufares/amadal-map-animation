@@ -7,6 +7,7 @@ import { deletePreset, listPresets, savePreset, type Preset } from '../engine/st
 import { PRESETS as STYLES } from '../engine/style';
 import { uid, type Project, type Scene } from '../engine/types';
 import { Num } from './bits';
+import { DirectPanel } from './Direct';
 import { aspect, curScene, editScene, get, set, toast, useStore } from './store';
 
 const START = new Map<string, Scene>(), copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x)), styleName = (id: string) => STYLES.find(p => p.id === id)?.name ?? id, title = (s: Slot, id?: string) => nameOf(s, id, styleName);
@@ -26,7 +27,8 @@ export function Compose() {
   const one = (k: Slot, id: string) => put({ [k]: id, seed }, [k]), draw = (l: Slot[]) => { const n = Math.floor(Math.random() * 999999) + 1, q = shuffle(r, n, l, locked, sc); setSeed(n); put(q, l); };
   const back = (k: Slot) => { const was = START.get(sc.id); if (!was) return; editScene(x => { restore(x, was, k); if (x.recipe) { x.recipe = { ...x.recipe }; delete x.recipe[k]; } }); };
   const suggest = async (from = seed) => { const no = ++run.current, list = variations(r, from, free, locked, sc), base = copy(sc), c = ctx(); setIdeas(list.map(r => ({ r, pics: [] }))); setBusy(true); try { await pictures(get().project, list.map(q => compose(copy(base), q, { ...c, changed: new Set(free) })), (i, pics) => no === run.current && setIdeas(l => l.map((x, j) => j === i ? { ...x, pics } : x)), () => no !== run.current); } catch (e) { console.error(e); toast('The pictures could not be drawn. The suggestions still work.'); } finally { if (no === run.current) setBusy(false); } };
-  return <div className="compose">
+  return <div className="compose"><DirectPanel />
+    <h3 className="cparts">Part by part</h3>
     <p className="note">Each part of the scene stands on its own. Lock what you like and draw the rest again.</p>
     <div className="profiles" role="group" aria-label="Way of telling">{PROFILES.map(p => <button key={p.id} title={p.note} aria-pressed={r.profile === p.id} className={r.profile === p.id ? 'on' : ''} disabled={locked.has('profile')} onClick={() => { const q = shuffle({ ...r, profile: p.id }, seed, free.filter(k => k !== 'profile'), locked, sc); put({ ...q, profile: p.id }, free); }}><b>{p.name}</b><small>{p.note}</small></button>)}</div>
     <div className="slots">{slots.map(([k, n]) => { const f = r[k] && { camera: ['camera'], border: ['border'], fill: ['fill'], material: ['mech'], text: ['text'], marker: ['marker'], route: ['route', 'flight', 'history'], transition: ['transition'] }[k as 'camera']?.map(c => factsOf(c + ':' + r[k])).find(Boolean); return <div key={k} className={'slot' + (locked.has(k) ? ' locked' : '')}>

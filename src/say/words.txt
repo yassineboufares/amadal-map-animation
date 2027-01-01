@@ -1537,3 +1537,90 @@ Hold the final frame|تثبيت الإطار الأخير|Maintenir la dernière
 Nothing moves during this time. The scene is longer by as much.|لا يتحرك شيء خلال هذا الوقت، ويطول المشهد بالقدر نفسه.|Rien ne bouge pendant ce temps. La scène s’allonge d’autant.
 The scene always stops on its last picture. Here you can let it stand still for longer.|يتوقف المشهد دائمًا على صورته الأخيرة. هنا يمكنك إبقاؤها ثابتة مدة أطول.|La scène s’arrête toujours sur sa dernière image. Ici, vous pouvez la laisser fixe plus longtemps.
 Keep everything to the end|إبقاء كل شيء حتى النهاية|Tout garder jusqu’à la fin
+Directing style|أسلوب الإخراج|Style de réalisation
+Where to use it|أين يطبق|Où l’appliquer
+Whole film|الفيلم كله|Tout le film
+This scene|هذا المشهد|Cette scène
+Style of the film|أسلوب الفيلم|Style du film
+Style of this scene|أسلوب هذا المشهد|Style de cette scène
+As made|كما صنع|Tel quel
+Every scene as its template made it|كل مشهد كما صنعه قالبه|Chaque scène telle que son modèle l’a faite
+Part by part|جزءًا جزءًا|Élément par élément
+One choice changes the map, the lettering, the camera, the rhythm and the transitions together. Your words, places and dates stay.|اختيار واحد يغير الخريطة والخط والكاميرا والإيقاع والانتقالات معًا. كلماتك وأماكنك وتواريخك تبقى كما هي.|Un seul choix change la carte, les lettres, la caméra, le rythme et les transitions. Vos mots, vos lieux et vos dates restent.
+{}. Undo with Ctrl Z, or choose "As made" to go back.|{}. تراجع بـ Ctrl Z، أو اختر «كما صنع» للعودة.|{}. Annulez avec Ctrl Z, ou choisissez « Tel quel » pour revenir.
+Back to how it was made.|عاد كما كان.|Retour à l’état d’origine.
+Old manuscript|مخطوطة قديمة|Manuscrit ancien
+Vellum, ink and a slow hand across the sheet|رق وحبر ويد بطيئة تمر على الورقة|Vélin, encre et une main lente sur la feuille
+The name is written first, then the land soaks in, and the sheet opens up at the end|يكتب الاسم أولًا، ثم تتشرب الأرض الحبر، وتنفتح الورقة في النهاية|Le nom s’écrit d’abord, puis la terre boit l’encre, et la feuille s’ouvre à la fin
+Operations room|غرفة عمليات|Salle d’opérations
+Dark table, grid, bright marks and short, exact moves|طاولة داكنة وشبكة وعلامات مضيئة وحركات قصيرة دقيقة|Table sombre, grille, repères lumineux et mouvements courts et précis
+The whole area first, held still. The marks lock on, then the camera steps in, twice, and stops dead|المنطقة كلها أولًا وهي ثابتة. تقفل العلامات على أهدافها، ثم تتقدم الكاميرا خطوتين وتتوقف فجأة|Toute la zone d’abord, immobile. Les repères se verrouillent, puis la caméra avance en deux pas et s’arrête net
+Cinematic documentary|وثائقي سينمائي|Documentaire de cinéma
+Real relief, low light and one long glide around the land|تضاريس حقيقية وضوء منخفض وانسياب طويل حول الأرض|Vrai relief, lumière rasante et un long glissement autour de la terre
+Low over the ground from the side, one unbroken arc, the name only near the end|قريبة من الأرض ومن الجانب، في قوس واحد متصل، ولا يظهر الاسم إلا قرب النهاية|Au ras du sol, de côté, un seul arc continu, le nom seulement vers la fin
+Old newsreel|جريدة مصورة قديمة|Actualités d’autrefois
+Title cards, grey film, hard cuts and a camera held by hand|بطاقات عناوين وفيلم رمادي وقطع حاد وكاميرا محمولة باليد|Cartons de titre, pellicule grise, coupes franches et caméra à la main
+A card with the name, then three shots cut hard against each other: wide, close, from the side|بطاقة تحمل الاسم، ثم ثلاث لقطات بقطع حاد: واسعة ثم قريبة ثم من الجانب|Un carton avec le nom, puis trois plans en coupe franche : large, serré, de côté
+Clear explainer|شرح واضح|Explication claire
+Light map, large words on one side, everything in steps|خريطة فاتحة وكلمات كبيرة في جانب، وكل شيء خطوة خطوة|Carte claire, grands mots d’un côté, tout par étapes
+The land stands to one side and the words to the other. Short, springy moves, one thing at a time|الأرض في جانب والكلمات في الجانب الآخر. حركات قصيرة مرنة، وشيء واحد في كل مرة|La terre d’un côté, les mots de l’autre. Mouvements courts et souples, une chose à la fois
+Case file|ملف تحقيق|Dossier d’enquête
+A detail, red thread, stamps and slow suspicion|تفصيل وخيط أحمر وأختام وشك بطيء|Un détail, un fil rouge, des tampons et un lent soupçon
+It begins far too close on one point. It pulls back, hangs crooked, then creeps in again|يبدأ قريبًا جدًا من نقطة واحدة، ثم يبتعد ويميل، ثم يزحف مقتربًا من جديد|Il commence bien trop près d’un point, recule, reste de travers, puis se rapproche lentement
+Night epic|ملحمة ليلية|Épopée nocturne
+Falls out of the dark, glowing borders, huge words|سقوط من الظلام وحدود متوهجة وكلمات ضخمة|Une chute depuis le noir, des frontières qui brillent, des mots immenses
+High above the night, one fall to the ground, then it circles while the words hit|عاليًا فوق الليل، سقوط واحد نحو الأرض، ثم تدور الكاميرا بينما تضرب الكلمات الشاشة|Très haut dans la nuit, une seule chute vers le sol, puis elle tourne pendant que les mots frappent
+Moroccan album|ألبوم مغربي|Album marocain
+A frame of star tiles, teal and clay, pages that slide past|إطار من نجوم الزليج، أخضر مزرق وطين، وصفحات تنزلق|Un cadre de zellige étoilé, bleu-vert et argile, des pages qui glissent
+The map slides by like a page in an album, the land fills like tiles, the name stands below|تنزلق الخريطة كصفحة في ألبوم، وتمتلئ الأرض كالزليج، ويقف الاسم في الأسفل|La carte glisse comme une page d’album, la terre se remplit comme un zellige, le nom se pose en bas
+Front line|خط الجبهة|Ligne de front
+A line between two sides goes forward, holds and is pushed back|خط بين طرفين يتقدم ويثبت ثم يتراجع|Une ligne entre deux camps avance, tient, puis recule
+First side|الطرف الأول|Premier camp
+Other side|الطرف الآخر|Autre camp
+For past events only. The line is a broad scheme, not a record of positions.|للأحداث الماضية فقط. الخط رسم تقريبي عام وليس سجلًا للمواقع.|Pour des événements passés seulement. La ligne est un schéma, pas un relevé de positions.
+Encirclement|تطويق|Encerclement
+Two wings go round, meet behind the other side and close the ring|جناحان يلتفان ويلتقيان خلف الطرف الآخر ويغلقان الطوق|Deux ailes contournent, se rejoignent derrière l’autre camp et ferment l’anneau
+Pretended retreat|انسحاب مصطنع|Retraite feinte
+The middle falls back, the others follow it between two hidden wings|يتراجع الوسط، فيتبعه الآخرون بين جناحين مخفيين|Le centre recule, les autres le suivent entre deux ailes cachées
+Follow the event|متابعة الحدث|Suivre l’événement
+Flowing border|حدود منسابة|Frontière mouvante
+Troops|جيوش|Troupes
+Two bodies on a field|جيشان في ساحة|Deux corps sur un champ
+Motions that tell what happens|حركات تحكي ما يحدث|Mouvements qui racontent l’événement
+Schematic by nature. Then let the camera follow with "Follow the event" under Motion.|رسم تخطيطي بطبيعته. ثم اجعل الكاميرا تتابعه بـ «متابعة الحدث» في الحركة.|Schématique par nature. Ensuite, faites suivre la caméra avec « Suivre l’événement » sous Mouvement.
+It is drawn as an outline to start from. Shape it with what your sources say.|هذا شكل أولي تنطلق منه. عدله بحسب ما تقوله مصادرك.|C’est une forme de départ. Modelez-la selon vos sources.
+Let this border flow between the dates|اجعل هذه الحدود تنساب بين التواريخ|Faire glisser cette frontière entre les dates
+{} states now flow into one another. The separate areas are switched off, not deleted.|{} حالات تنساب الآن بعضها إلى بعض. المناطق المنفصلة مخفية ولم تحذف.|{} états se fondent maintenant l’un dans l’autre. Les zones séparées sont masquées, pas supprimées.
+Let the camera follow it|اجعل الكاميرا تتابعه|La caméra le suit
+What happens|ما الذي يحدث|Ce qui se passe
+{}. Drag the two points on the map: where the first side comes from, and where the other stands.|{}. اسحب النقطتين على الخريطة: من أين يأتي الطرف الأول، وأين يقف الآخر.|{}. Déplacez les deux points sur la carte : d’où vient le premier camp, et où se tient l’autre.
+Size of the other side|حجم الطرف الآخر|Taille de l’autre camp
+Units|الوحدات|Unités
+Size of a unit|حجم الوحدة|Taille d’une unité
+Takes|المدة|Durée
+Arrows behind the units|أسهم خلف الوحدات|Flèches derrière les unités
+A broad scheme of a past event. It shows no positions, numbers or units.|رسم عام لحدث ماض. لا يبين مواقع ولا أعدادًا ولا وحدات حقيقية.|Un schéma général d’un événement passé. Il n’indique ni positions, ni nombres, ni unités.
+Every date has its state already. Add a date first.|لكل تاريخ حالته. أضف تاريخًا أولًا.|Chaque date a déjà son état. Ajoutez d’abord une date.
+Go to a state, then drag its corners on the map.|انتقل إلى حالة، ثم اسحب زواياها على الخريطة.|Allez à un état, puis déplacez ses coins sur la carte.
+State {}|الحالة {}|État {}
+Delete state {}|حذف الحالة {}|Supprimer l’état {}
+Begins to move|يبدأ التحرك|Commence à bouger
+Its own time|توقيته الخاص|Son propre temps
+Add a state|إضافة حالة|Ajouter un état
+How it is drawn|طريقة الرسم|Dessin
+Teeth towards the side that pushes|أسنان نحو الطرف المتقدم|Dents du côté qui pousse
+Arrows where the border moves|أسهم حيث تتحرك الحدود|Flèches là où la frontière bouge
+Schematic, until you shape it from a source.|تخطيطي إلى أن تشكله من مصدر.|Schématique, tant que vous ne l’avez pas modelé d’après une source.
+The land|الأرض|La terre
+What was lost|ما فقد|Ce qui a été perdu
+Where the first side comes from. Drag to move.|من أين يأتي الطرف الأول. اسحب للتحريك.|D’où vient le premier camp. Glissez pour déplacer.
+Where the other side stands. Drag to move.|أين يقف الطرف الآخر. اسحب للتحريك.|Où se tient l’autre camp. Glissez pour déplacer.
+Title card|بطاقة العنوان|Carton de titre
+Head on|وجهًا لوجه|De front
+The line goes forward and the other side gives way|يتقدم الخط ويتراجع الطرف الآخر|La ligne avance et l’autre camp cède
+Round one side|التفاف من جانب|Par un flanc
+The middle holds, a wing goes round and comes from behind|يثبت الوسط ويلتف جناح ويأتي من الخلف|Le centre tient, une aile contourne et arrive par derrière
+Both wings go round until the ring is closed|يلتف الجناحان حتى يغلق الطوق|Les deux ailes contournent jusqu’à fermer l’anneau
+The middle falls back, the others follow, the wings close in|يتراجع الوسط ويتبعه الآخرون ثم يطبق الجناحان|Le centre recule, les autres suivent, les ailes se referment
+Retreat in order|انسحاب منظم|Retraite en ordre
+Rank after rank goes back, the others follow|يتراجع صف بعد صف والآخرون يتبعون|Rang après rang recule, les autres suivent

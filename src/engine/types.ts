@@ -131,7 +131,7 @@ export interface ShapeLayer extends LayerBase { type: 'shape'; lng: number; lat:
 /** Changes the map, the air or the light for a while. */
 export interface LookLayer extends LayerBase { type: 'look'; part: 'map' | 'air' | 'light'; preset?: string; relief?: number; borders?: number; clouds?: number; atmosphere?: number; vignette?: number; brightness?: number; contrast?: number; saturation?: number; sepia?: number }
 /** Something over the whole picture. */
-export interface EffectLayer extends LayerBase { type: 'effect'; kind: 'bars' | 'tint' | 'flash' | 'blur' | 'grain' | 'vignette'; amount: number }
+export interface EffectLayer extends LayerBase { type: 'effect'; kind: 'bars' | 'tint' | 'flash' | 'blur' | 'grain' | 'vignette'; amount: number; /** Words in the middle of a tint that covers the picture, such as the title card of an old film. */ text?: string; style?: TextStyle; ink?: string }
 export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer | ShapeLayer | LookLayer | EffectLayer | PanelLayer | LinksLayer | DataLayer | EventLayer;
 
 export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip' | 'zoom' | 'match' | 'pan' | 'orbit' | 'whip' | 'blur' | 'geo' | 'mask' | 'white' | 'earth' | 'through' | 'doc' | 'inkspread' | 'fold' | 'page' | 'flyby' | 'globe' | 'terrain' | 'clouds' | 'tear' | 'compass' | 'timeshift' | 'topo' | 'print' | 'borders' | 'shape' | 'depth' | 'route' | 'haze' | 'material';
@@ -140,7 +140,7 @@ export interface Scene {
   /** How the film arrives in this scene from the one before. */
   trans: { kind: TransitionKind; dur: number; dir?: number; power?: number; ease?: 'late' | 'early' | 'pause' | 'rush' };
   /** Camera movements stacked on the camera, in any order. */ moves?: MotionClip[];
-  /** The named part of the film this scene belongs to. */ comp?: string; /** What the composer chose, so that it can go on from there. */ recipe?: import('./compose').Recipe; /** A year that runs while the scene plays. */ year?: { from: number; to: number; show?: boolean }; /** The date track. */ eras?: Era[];
+  /** The named part of the film this scene belongs to. */ comp?: string; /** What the composer chose, so that it can go on from there. */ recipe?: import('./compose').Recipe; /** The directing style it wears, and how it was before. */ directed?: import('./direct').Directed; /** A year that runs while the scene plays. */ year?: { from: number; to: number; show?: boolean }; /** The date track. */ eras?: Era[];
   thumb?: string; marks?: { t: number; name: string }[]; groups?: { id: string; name: string; shut?: boolean }[];
   /** What this scene takes over from the one before. */ link?: SceneLink; /** Seconds at the end in which nothing moves any more. */ freeze?: number;
 }
@@ -151,7 +151,7 @@ export interface SoundClip { id: string; name: string; /** Fingerprint of the so
 export type Boundary = 'defacto' | 'mar' | 'un';
 export interface Project {
   v: 3; id: string; name: string; aspect: '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom'; size?: [number, number]; fps: number;
-  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number; comps?: { id: string; name: string; shut?: boolean }[]; marks?: { t: number; name: string }[]; sounds?: SoundClip[];
+  boundary: Boundary; hd: boolean; scenes: Scene[]; updated: number; /** The directing style of the whole film, which new scenes take on. */ direction?: string; comps?: { id: string; name: string; shut?: boolean }[]; marks?: { t: number; name: string }[]; sounds?: SoundClip[];
 }
 export const ratio = (p: Pick<Project, 'aspect' | 'size'>) => p.aspect === 'custom' ? (p.size?.[0] ?? 1920) / (p.size?.[1] ?? 1080) : { '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '21:9': 64 / 27 }[p.aspect];
 export const uid = () => Math.random().toString(36).slice(2, 9);
