@@ -24,10 +24,11 @@ export const FONT: Record<TextStyle['font'], { name: string; css: string; stretc
   kufi: { name: 'Noto Kufi Arabic', css: '"Noto Kufi Arabic Variable"', stretch: 'normal' },
 };
 const FALLBACK = ', "Noto Kufi Arabic Variable", "Noto Sans Tifinagh", system-ui, sans-serif';
+import { focusOf } from './event';
 export { era, yearAt } from './era';
 export interface Phase { /** What is left while it is erased, 1 before that. */ e: number; on: boolean; i: number; o: number; a: number; s: number; local: number }
 /** What is erased by running its drawing backwards. Everything else is wiped away. */
-const BACK = new Set(['highlight', 'links', 'data', 'panel']);
+const BACK = new Set(['highlight', 'links', 'data', 'panel', 'event']);
 /** An element that goes by being erased needs to be one that can be drawn. */
 export const rubbed = <T extends Layer>(l: T, t: number): T => l.outAnim === 'erase' && l.inAnim !== 'draw' && BACK.has(l.type) && phase(l, t).e < 1 ? { ...l, inAnim: 'draw' } : l;
 export function phase(l: Layer, t: number): Phase {
@@ -59,7 +60,7 @@ export function draw(c: DrawCtx, layers: Layer[]) {
   const kit = textKit(g, { text, setFont, rtl, dot }, c, P, w / S, m); story(kit, now, 'map', layers);
   for (const l of now) if (l.type === 'route') route(c, P, l, phase(l, c.t), m);
   for (const l of now) {
-    if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect' || l.type === 'image' && l.bounds || l.type === 'panel' || l.type === 'links' || l.type === 'data') continue;
+    if (l.type === 'route' || l.type === 'highlight' || l.type === 'look' || l.type === 'effect' || l.type === 'image' && l.bounds || l.type === 'panel' || l.type === 'links' || l.type === 'data' || l.type === 'event') continue;
     const p = phase(l, c.t); if (!p.on) continue; const z = pose(l, c.t);
     if (l.type === 'shape' && l.form === 'circle') { g.save(); g.globalAlpha = p.a * (z?.a ?? 1); circle(c, P, l, p.s * (z?.s ?? 1) * (l.scale ?? 1) * (l.inAnim === 'draw' ? p.i : 1) * p.e); g.restore(); continue; }
     const q = l.type === 'label' && l.fix ? { x: l.fix[0] * w / S / 2, y: l.fix[1] * 540, vis: 1 } : P(l.lng, l.lat, c.elev(l.lng, l.lat)); if (!q || q.vis <= 0) continue;
@@ -237,7 +238,8 @@ function reveal(g: G, lines: string[], pen: NonNullable<Pose['letters']>, X: (i:
 
 // ---------- routes
 /** Where an element is at scene time t. Used to lock the camera to it. */
-attach.at = (s, id, t) => { const l0 = s.layers.find(l => l.id === id); if (!l0) return null; const q = clamp(t, lifeStart(l0), lifeStart(l0) + lifeDur(l0)), l = resolve(l0, q); if (l.type === 'route') return routeAt(l, warp(l, progressAt(l, q), q)).p; return 'lng' in l ? [l.lng, l.lat] : null; };
+attach.at = (s, id, t) => { const l0 = s.layers.find(l => l.id === id); if (!l0) return null; const q = clamp(t, lifeStart(l0), lifeStart(l0) + lifeDur(l0)), l = resolve(l0, q); if (l.type === 'route') return routeAt(l, warp(l, progressAt(l, q), q)).p; if (l.type === 'event' || l.type === 'links') return focusOf(s, l, q)?.p ?? null; return 'lng' in l ? [l.lng, l.lat] : null; };
+attach.reach = (s, id, t) => { const l = s.layers.find(x => x.id === id); return l?.type === 'event' || l?.type === 'links' ? focusOf(s, l, clamp(t, lifeStart(l), lifeStart(l) + lifeDur(l)))?.km ?? null : null; };
 attach.course = (s, id, t) => { const l = s.layers.find(l => l.id === id); if (l?.type !== 'route') return null; const r = routePath(l), z = clamp(t, lifeStart(l), lifeStart(l) + lifeDur(l)), { i, d } = locate(r, warp(l, progressAt(l, z), z)), w = Math.max(2e-6, (r.parts[i]?.total ?? 0) * .02), a = ahead(l, i, d, -w), b = ahead(l, i, d, w); return a && b ? heading(a.p, b.p) : null; };
 
 type Q = { x: number; y: number };

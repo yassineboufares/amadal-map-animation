@@ -76,6 +76,7 @@ Camera|dives to a place|diving|camera|medium: camera:deep camera:stages
 Camera|falls out of an orbit|diving|camera|medium: camera:orbital camera:spiral
 Camera|circles a place|round|camera|medium: camera:orbit camera:arc
 Camera|slides sideways|linear|camera|light: camera:pan camera:drift camera:mapslide
+Camera|follows what happens|forwards|camera|medium: camera:event
 Camera|glides over the land|forwards|camera|medium: camera:flyover camera:low camera:weave
 Camera|tips the view|tilting|camera|medium: camera:tilt camera:horizon camera:overhead
 Camera|climbs|upwards|camera|medium: camera:crane camera:mountain

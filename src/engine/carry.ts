@@ -3,13 +3,14 @@
 import { current, isDraft, produce } from 'immer';
 import { sampleScene, setKey, wrap, ease } from './camera';
 import { moveLayerTo } from './edit';
+import { stepAt } from './event';
 import type { Cam, Hold, Layer, Project, Scene, SceneLink, Track } from './types';
 
 /** The moment after which nothing in a scene moves any more. */
 export const restOf = (s: Pick<Scene, 'dur' | 'freeze'>) => Math.max(0, s.dur - Math.max(0, s.freeze ?? 0));
 /** The time at which the contents of a scene are read, given the time on its clock. */
 export const contentTime = (s: Pick<Scene, 'dur' | 'freeze'>, t: number) => s.freeze ? Math.min(t, Math.max(0, restOf(s) - .001)) : t;
-const DRAWN = new Set<Layer['type']>(['highlight', 'route', 'links', 'data', 'shape']);
+const DRAWN = new Set<Layer['type']>(['highlight', 'route', 'links', 'data', 'shape', 'event']);
 /** The name an element keeps through all scenes. */
 export const rootOf = (id: string) => id.slice(id.indexOf('~') + 1);
 const idIn = (s: Scene, root: string) => `${s.id}~${root}`;
@@ -27,7 +28,7 @@ const made = new WeakMap<Layer, Map<string, Layer>>();
 function goesOn(l: Layer, from: Scene, to: Scene): Layer {
   const key = `${to.id}|${restOf(from)}|${to.dur}`, had = made.get(l)?.get(key); if (had) return had;
   const c = structuredClone(l) as Layer; c.id = idIn(to, rootOf(l.id)); c.carried = l.id; moveLayerTo(c, l.start - restOf(from)); if (c.start < 0) { c.cutIn = (c.cutIn ?? 0) - c.start; c.start = 0; } c.dur = to.dur - c.start; delete c.cutOut; c.outAnim = 'none'; if (c.fx) c.fx = c.fx.filter(f => f.side !== 'out');
-  for (const k of ['row', 'group', 'solo', 'when', 'era'] as const) delete c[k]; if (c.type === 'links') for (const q of c.links) delete q.when; if (l.hold !== 'always') delete c.hold; if (c.type === 'panel' && c.data) c.data = idIn(to, rootOf(c.data)); if (c.anim) for (const t of Object.values(c.anim)) for (const k of t.keys) if (k.id.length < 20) k.id += '~';
+  for (const k of ['row', 'group', 'solo', 'when', 'era'] as const) delete c[k]; if (c.type === 'links') for (const q of c.links) delete q.when; if (c.type === 'event' && l.type === 'event' && l.steps.length > 1) { const q = l.steps[stepAt(l, restOf(from), from.eras).i]; c.steps = [{ at: 0, len: 0, geo: structuredClone(q.geo) }]; } if (l.hold !== 'always') delete c.hold; if (c.type === 'panel' && c.data) c.data = idIn(to, rootOf(c.data)); if (c.anim) for (const t of Object.values(c.anim)) for (const k of t.keys) if (k.id.length < 20) k.id += '~';
   const m = made.get(l) ?? new Map<string, Layer>(); m.set(key, c); made.set(l, m); return c;
 }
 const plain = (l: Layer, s: Scene) => JSON.stringify(Math.abs(l.start + l.dur - s.dur) < .03 ? { ...l, dur: 0 } : l);

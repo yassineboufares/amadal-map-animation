@@ -17,7 +17,7 @@ import { SOUND_H, SoundRows } from './Sounds';
 import { setDur } from './Inspector';
 import { setTrans, addKey, addMark, choose, chosen, cloneScene, continueScene, copyAny, curScene, cutRange, delGroup, delKeys, delScene, dropLayer, dupScene, duplicate, easyEase, edit, editFx, editMove, editScene, filmDur, flag, get, goScene, groupLayers, moveScene, pickAll, play, remove, replay, reverseSel, runMove, seek, seekFilm, set, shiftLayer, splitHere, splitScene, startOf, stepKey, stretchSel, tint, toKeys, toggleKey, toggleProp, trackOf, useStore, usePreset, type KeySel } from './store';
 
-export const TYPE_COLOR: Record<Layer['type'], string> = { highlight: '#5FC2A8', route: '#F5C542', marker: '#FF8A3D', label: '#8FB8DA', image: '#C79BD8', shape: '#E58A7B', look: '#7FA5E8', effect: '#B9C2CC', panel: '#E8D9A8', links: '#F08C6C', data: '#6CC3D5' };
+export const TYPE_COLOR: Record<Layer['type'], string> = { highlight: '#5FC2A8', route: '#F5C542', marker: '#FF8A3D', label: '#8FB8DA', image: '#C79BD8', shape: '#E58A7B', look: '#7FA5E8', effect: '#B9C2CC', panel: '#E8D9A8', links: '#F08C6C', event: '#E0705A', data: '#6CC3D5' };
 const MOVE_COLOR = '#74B4DD', TINTS = ['#E5533D', '#FF8A3D', '#F5C542', '#5FC2A8', '#4389B9', '#8E7BE0', '#C79BD8'];
 type K = { t: number; ks: KeySel[] };
 interface Row { id: string; k: 'comp' | 'scene' | 'cam' | 'chan' | 'move' | 'adj' | 'group' | 'layer' | 'prop' | 'fx'; sc: Scene; off: number; name: string; y: number; h: number; deep: number; own?: string; ch?: string; layers?: Layer[]; moves?: MotionClip[]; fx?: Fx; span?: [number, number]; comp?: string; group?: string }

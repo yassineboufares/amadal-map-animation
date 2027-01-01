@@ -17,7 +17,7 @@ export const CHANS: Chan[] = ['pos', 'zoom', 'bearing', 'pitch', 'roll', 'fov'];
 type Num = { to: (from: Cam, c: MotionClip) => number } | { by: (u: number, c: MotionClip, from: Cam) => number } | { track: (s: Scene, c: MotionClip, t: number, from: Cam) => number | null };
 type Pos = { to: (c: MotionClip, from: Cam) => LngLat | null } | { go: (u: number, c: MotionClip, from: Cam) => { head: number; ang: number } } | { spin: (u: number, c: MotionClip) => number } | { track: (s: Scene, c: MotionClip, t: number) => LngLat | null } | { mix: (u: number, c: MotionClip, from: Cam) => number[] };
 export interface Kind {
-  id: string; name: string; note: string; dur: number; ease: string; dir?: [string, string]; needs?: 'route' | 'two'; in?: number;
+  id: string; name: string; note: string; dur: number; ease: string; dir?: [string, string]; needs?: 'route' | 'two' | 'event'; in?: number;
   /** Properties it moves unless told otherwise, and further ones that can be switched on. */ use: Chan[]; more?: Chan[];
   pos?: Pos; zoom?: Num; bearing?: Num; pitch?: Num; roll?: Num; fov?: Num;
   /** Values to arrive at, worked out once when the movement is added. */ v?: (m: { from: Cam; target?: Aim; other?: Aim; aspect: number; route?: RouteLayer }) => MotionClip['v'];
@@ -33,6 +33,8 @@ const course = (smooth: number, k: number): Num => ({ track: (s, c, t, f) => { i
 const lift = (from: Cam, to: LngLat | null, z1: number) => { if (!to) return 0; const w = angle([from.lng, from.lat], to); return Math.max(0, Math.min(from.zoom, z1) - (Math.log2(1.6 / Math.max(w, 1e-6)) + .4)); };
 const hump = (u: number) => Math.sin(Math.PI * clamp(u, 0, 1)) ** 1.2;
 
+/** As close as the event needs, averaged so that the camera breathes instead of jumping. */
+const closeTo: Num = { track: (s, c, t, f) => { if (c.v.zoom !== undefined) return c.v.zoom; if (!c.route) return null; let z = 0, n = 0; for (let i = -6; i <= 6; i++) { const km = attach.reach(s, c.route, t + i / 6 * .9); if (!km) continue; const w = 1 - Math.abs(i) / 7; z += Math.log2(400 / (km / 6371) / radiusPx(0)) * w; n += w; } return n ? clamp(z / n + (c.v.rise ?? 0), 1.2, 14) : f.zoom; } };
 /** Progress of one part of a movement that has several. */
 const leg = (u: number, a: number, b: number) => { const x = clamp((u - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, TURN = Math.PI * 2;
 /** A point on the line the camera runs along, averaged a little so that small bays do not shake it. */
@@ -52,6 +54,7 @@ export const KINDS: Kind[] = [
   { id: 'pull', name: 'Pull back', note: 'Slow move away', dur: 5, ease: 'inout', use: ['zoom'], zoom: { by: u => -.9 * u } },
   { id: 'tilt', name: 'Tilt reveal', note: 'Tips the view up towards the horizon', dur: 4, ease: 'cinematic', use: ['pitch'], more: ['zoom'], pitch: toPitch, zoom: { by: u => .3 * u }, v: m => ({ pitch: m.from.pitch < 55 ? 66 : 80 }) },
   { id: 'follow', name: 'Follow the traveller', note: 'Keeps the plane, car or ship in the middle', dur: 6, ease: 'inout', needs: 'route', in: 1, use: ['pos'], more: ['zoom', 'pitch', 'bearing'], pos: { track: rider(.35) }, zoom: toZoom, pitch: toPitch, bearing: course(1.2, .35), v: m => ({ zoom: ride(m.route, .6), pitch: 50 }) },
+  { id: 'event', name: 'Follow the event', note: 'Goes where the front, the border or the troops are moving, as close as they need', dur: 8, ease: 'inout', needs: 'event', in: 1.2, use: ['pos', 'zoom'], more: ['pitch', 'bearing'], pos: { track: rider(.9) }, zoom: closeTo, pitch: toPitch, bearing: { by: (u, c) => (c.v.turn ?? 12) * (u - .5) * c.dir }, dir: ['Turning right', 'Turning left'], v: m => ({ pitch: Math.max(0, m.from.pitch), rise: 0 }) },
   { id: 'travel', name: 'Fly to', note: 'Lifts off, crosses the map and lands', dur: 6, ease: 'cinematic', needs: 'two', use: ['pos', 'zoom'], more: ['pitch', 'bearing'], pos: { to: c => c.other ? [c.other.lng, c.other.lat] : aim(c) }, zoom: { track: () => null }, pitch: toPitch, bearing: { to: () => 0 }, v: m => ({ zoom: m.other?.bbox ? fitZoom(m.other.bbox, m.aspect) : Math.max(6.5, Math.min(m.from.zoom, 9)), pitch: 48, rise: 1 }) },
   { id: 'pan', name: 'Cinematic pan', note: 'Slides sideways across the frame', dur: 6, ease: 'inout', dir: ['To the right', 'To the left'], use: ['pos'], pos: { go: (u, c, f) => ({ head: f.bearing + 90 * c.dir, ang: u * 900 / radiusPx(f.zoom) }) } },
   { id: 'spin', name: 'Globe rotation', note: 'The Earth turns below you', dur: 8, ease: 'linear', dir: ['Eastward', 'Westward'], use: ['pos'], more: ['zoom', 'pitch'], pos: { spin: (u, c) => 100 * u * c.dir }, zoom: toZoom, pitch: toPitch, v: m => ({ zoom: Math.min(m.from.zoom, 1.9), pitch: 0 }) },
@@ -89,8 +92,8 @@ export const kindOf = (c: { kind: string }) => KIND.get(c.kind) ?? KINDS[4];
 export const EASE_OF: Record<string, Ease> = { gentle: { k: 'bezier', p: [.3, .05, .7, .95] }, snap: { k: 'bezier', p: [.8, 0, .1, 1] } };
 const easeBy = (id: string) => EASE_OF[id] ?? ease(id);
 
-export function makeClip(kind: string, m: { from: Cam; target?: Aim; other?: Aim; aspect: number; route?: RouteLayer; start: number; dur?: number; power?: number; dir?: 1 | -1 }): MotionClip {
-  const k = KIND.get(kind)!, dur = m.dur ?? k.dur; return { id: uid(), name: k.name, kind, start: m.start, dur, src: 0, len: dur, power: m.power ?? 1, dir: m.dir ?? 1, ease: easeBy(k.ease), weight: 1, in: k.in ?? 0, out: 0, target: m.target, other: m.other, route: k.needs === 'route' ? m.route?.id : undefined, v: k.v?.(m) ?? {}, use: [...k.use], ...(kind === 'path' ? { path: drawnPath(m.from) } : {}) };
+export function makeClip(kind: string, m: { from: Cam; target?: Aim; other?: Aim; aspect: number; route?: RouteLayer; /** The element a camera follows when it is not a route. */ event?: string; start: number; dur?: number; power?: number; dir?: 1 | -1 }): MotionClip {
+  const k = KIND.get(kind)!, dur = m.dur ?? k.dur; return { id: uid(), name: k.name, kind, start: m.start, dur, src: 0, len: dur, power: m.power ?? 1, dir: m.dir ?? 1, ease: easeBy(k.ease), weight: 1, in: k.in ?? 0, out: 0, target: m.target, other: m.other, route: k.needs === 'event' ? m.event : k.needs === 'route' ? m.route?.id : undefined, v: k.v?.(m) ?? {}, use: [...k.use], ...(kind === 'path' ? { path: drawnPath(m.from) } : {}) };
 }
 
 // ---------- evaluation

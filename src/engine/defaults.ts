@@ -1,5 +1,5 @@
 import { DEFAULT_FOV } from './camera';
-import type { Cam, CameraTracks, DataLayer, Era, Link, LinksLayer, PanelLayer, Row, HighlightLayer, ImageLayer, LabelLayer, Look, MarkerLayer, Project, RouteLayer, Scene, TextStyle } from './types';
+import type { Cam, CameraTracks, DataLayer, Era, EventLayer, Link, LinksLayer, PanelLayer, Row, HighlightLayer, ImageLayer, LabelLayer, Look, MarkerLayer, Project, RouteLayer, Scene, TextStyle } from './types';
 import { uid } from './types';
 export const GOLD = '#F5C542', BLUE = '#4389B9', CLOUD = '#E8EDF2';
 export const SWATCHES = [GOLD, '#FF8A3D', '#E5533D', '#4389B9', '#5FC2A8', '#FFFFFF', '#101B2A'];
@@ -18,6 +18,8 @@ export const imageLayer = (lng: number, lat: number, src: string, ratio: number,
 export const panel = (kind: PanelLayer['kind'], start: number, dur: number, x: Partial<PanelLayer> = {}): PanelLayer => ({ ...base(PANEL_NAME[kind], start, dur), type: 'panel', kind, inAnim: 'rise', inDur: .9, x: -.92, y: .86, w: 460, title: '', text: '', foot: '', tone: 'auto', font: 'archivo', size: 34, clear: true, ...x });
 export const PANEL_NAME: Record<PanelLayer['kind'], string> = { date: 'Date', legend: 'Legend', card: 'Card', news: 'Front page', steps: 'Timeline of dates', rank: 'Ranking', counter: 'Counter', scale: 'Scale bar' };
 export const links = (list: Link[], name: string, start: number, dur: number, x: Partial<LinksLayer> = {}): LinksLayer => ({ ...base(name, start, dur), type: 'links', links: list, form: 'arrow', inAnim: 'draw', inDur: 2.2, width: 11, bend: .16, flow: 0, style: text({ size: 26, weight: 700 }), ...x });
+/** Something that moves by itself: a front line, a land whose border flows, or two bodies on a field. */
+export const event = (kind: EventLayer['kind'], name: string, start: number, dur: number, x: Partial<EventLayer> = {}): EventLayer => ({ ...base(name, start, dur), type: 'event', kind, inAnim: kind === 'flow' ? 'fade' : 'draw', inDur: kind === 'army' ? Math.max(1, dur * .8) : 1.4, steps: [], plan: 'advance', from: [0, 0], to: [0, 0], km: 20, n: 18, color: '#8c2f1b', color2: '#2f5d6b', width: kind === 'army' ? 15 : kind === 'front' ? 6 : 3.5, fill: kind === 'flow' ? .5 : .6, marks: true, trail: .5, ...x });
 export const RAMPS: Record<string, string[]> = { ocean: ['#d8ecf3', '#7fb9d3', '#2f7aa8', '#0f3f6b'], ember: ['#fff0c2', '#fdbb5c', '#ec6a35', '#8f1d2c'], forest: ['#e6f2d5', '#9ccb86', '#429a62', '#12523f'], gold: ['#fbefc6', '#f5c542', '#c8841b', '#6e3c0c'], heat: ['#24307a', '#7b2d8e', '#e2503f', '#ffd35a', '#fffbe0'], ink: ['#efe3c4', '#c9a26a', '#8c5a2e', '#40210f'] };
 export const data = (mode: DataLayer['mode'], rows: Row[], start: number, dur: number, x: Partial<DataLayer> = {}): DataLayer => ({ ...base(x.measure || 'Data', start, dur), type: 'data', mode, inAnim: 'draw', inDur: 1.8, rows, times: [], measure: '', unit: '', source: '', ramp: mode === 'heat' ? RAMPS.heat : RAMPS.ocean, radius: { areas: 80, heat: 280, columns: 700, bubbles: 90, share: 80, flow: 80 }[mode], names: mode !== 'heat', values: mode !== 'heat', legend: true, color: '#ffffff', ...x });
 let eraN = 0;

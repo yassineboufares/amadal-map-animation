@@ -120,13 +120,19 @@ export interface Link { a: LngLat; b: LngLat; label?: string; v?: number; color?
 export interface LinksLayer extends LayerBase { type: 'links'; links: Link[]; form: 'arrow' | 'arc' | 'dots' | 'thread' | 'sea' | 'ink'; width: number; bend: number; flow: number; style: TextStyle; /** Writes the measured distance on each connection. */ km?: boolean }
 export interface Row { name: string; place?: string; lng?: number; lat?: number; /** One value for each of the layer's dates. Null is missing, never zero. */ v: (number | null)[]; to?: { name: string; lng: number; lat: number } }
 export interface DataLayer extends LayerBase { type: 'data'; mode: 'areas' | 'heat' | 'columns' | 'bubbles' | 'share' | 'flow'; rows: Row[]; times: string[]; measure: string; unit: string; source: string; ramp: string[]; /** Fixed ends of the scale. */ from?: number; to?: number; log?: boolean; radius: number; /** Which date is shown, 0 the first and 1 the last. Left out, it runs through them. */ moment?: number; names: boolean; values: boolean; legend: boolean; /** Made-up numbers, always marked as such on screen. */ example?: boolean }
+/** One state of a front or of a land, and when the map gets there: a share of the element's own time, or one of the scene's dates. */
+export interface EventStep { at: number; len: number; when?: string; geo: GeoShape }
+/** How two bodies of people meet on a field: head on, round one side, round both sides, a pretended retreat, or a retreat in order. */
+export type Plan = 'advance' | 'flank' | 'encircle' | 'feint' | 'retreat';
+/** Something that happens over time and moves by itself: a front line, a land whose border flows, or two bodies on a field. Always schematic. */
+export interface EventLayer extends LayerBase { type: 'event'; kind: 'front' | 'flow' | 'army'; steps: EventStep[]; plan: Plan; from: LngLat; to: LngLat; /** Half the width of the body that is met, in kilometres. */ km: number; /** Units on the first side. */ n: number; color2: string; width: number; fill: number; /** Teeth on a front, arrows on a moving border, ways behind the units. */ marks: boolean; /** How strongly the state before stays visible. */ trail: number }
 /** A drawn shape: a circle measured on the ground, or a flat shape in the frame. */
 export interface ShapeLayer extends LayerBase { type: 'shape'; lng: number; lat: number; form: 'circle' | 'rect' | 'line' | 'arrow'; km: number; w: number; h: number; stroke: number; fill: number }
 /** Changes the map, the air or the light for a while. */
 export interface LookLayer extends LayerBase { type: 'look'; part: 'map' | 'air' | 'light'; preset?: string; relief?: number; borders?: number; clouds?: number; atmosphere?: number; vignette?: number; brightness?: number; contrast?: number; saturation?: number; sepia?: number }
 /** Something over the whole picture. */
 export interface EffectLayer extends LayerBase { type: 'effect'; kind: 'bars' | 'tint' | 'flash' | 'blur' | 'grain' | 'vignette'; amount: number }
-export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer | ShapeLayer | LookLayer | EffectLayer | PanelLayer | LinksLayer | DataLayer;
+export type Layer = HighlightLayer | MarkerLayer | LabelLayer | RouteLayer | ImageLayer | ShapeLayer | LookLayer | EffectLayer | PanelLayer | LinksLayer | DataLayer | EventLayer;
 
 export type TransitionKind = 'cut' | 'move' | 'dissolve' | 'dip' | 'zoom' | 'match' | 'pan' | 'orbit' | 'whip' | 'blur' | 'geo' | 'mask' | 'white' | 'earth' | 'through' | 'doc' | 'inkspread' | 'fold' | 'page' | 'flyby' | 'globe' | 'terrain' | 'clouds' | 'tear' | 'compass' | 'timeshift' | 'topo' | 'print' | 'borders' | 'shape' | 'depth' | 'route' | 'haze' | 'material';
 export interface Scene {

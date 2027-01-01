@@ -18,6 +18,7 @@ export const PROPS: Record<Layer['type'], Prop[]> = {
   effect: [opacity, P('amount', 'Amount', 0, 1, .01, .5, 'Look', { pct: true, hard: true }), color],
   panel: [opacity, P('x', 'Across', -1, 1, .005, 0, 'Position'), P('y', 'Down', -1, 1, .005, 0, 'Position'), P('w', 'Width', 120, 1800, 5, 460, 'Shape', { unit: 'px' }), P('size', 'Text size', 12, 160, 1, 34, 'Look', { unit: 'px' }), color],
   links: [opacity, P('width', 'Width', 1, 60, .5, 11, 'Look', { unit: 'px' }), P('bend', 'Bend', -1, 1, .01, .16, 'Shape', { pct: true }), P('flow', 'Flow', 0, 4, .05, 0, 'Look', { pct: true }), color],
+  event: [opacity, P('width', 'Width', 1, 60, .5, 4, 'Look', { unit: 'px' }), P('fill', 'Fill', 0, 1, .01, .5, 'Look', { pct: true, hard: true }), P('trail', 'State before', 0, 1, .01, .5, 'Look', { pct: true, hard: true }), P('km', 'Size', .2, 2000, .1, 20, 'Shape', { unit: 'km' }), color],
   data: [opacity, P('moment', 'Moment in the data', 0, 1, .001, 1, 'Shape', { pct: true, hard: true }), P('radius', 'Size', 5, 2000, 5, 90, 'Shape'), color],
   image: [P('full', 'Fill the frame', 0, 1, .01, 0, 'Shape', { pct: true, hard: true }), opacity, P('size', 'Width', 40, 1600, 5, 320, 'Look', { unit: 'px' }), ...place, color],
 };

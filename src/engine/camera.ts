@@ -58,7 +58,7 @@ export function sampleCam(c: CameraTracks, t: number): Cam {
   return { lng: wrap(lng), lat: clamp(lat, -84, 84), zoom: sampleNum(c.zoom, t), bearing: sampleNum(c.bearing, t), pitch: clamp(sampleNum(c.pitch, t), 0, 85), roll: sampleNum(c.roll, t), fov: clamp(sampleNum(c.fov, t), 5, 120) };
 }
 /** Set by the drawing code, which knows where routes and points are. */
-export const attach: { at: (s: Scene, id: string, t: number) => LngLat | null; course: (s: Scene, id: string, t: number) => number | null; motion: (s: Scene, t: number) => Cam } = { at: () => null, course: () => null, motion: (s, t) => sampleScene0(s, t) };
+export const attach: { at: (s: Scene, id: string, t: number) => LngLat | null; course: (s: Scene, id: string, t: number) => number | null; /** How far an event reaches around its middle, in kilometres. */ reach: (s: Scene, id: string, t: number) => number | null; motion: (s: Scene, t: number) => Cam } = { at: () => null, course: () => null, reach: () => null, motion: (s, t) => sampleScene0(s, t) };
 /** The camera of one scene: its keyframes, the element it is locked to, and the movements stacked on it. */
 export const sampleScene = (s: Scene, t: number): Cam => s.moves?.length ? attach.motion(s, t) : sampleScene0(s, t);
 /** The same without movements. */

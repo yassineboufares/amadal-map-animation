@@ -6,6 +6,7 @@ import type { Projector } from './camera';
 import { DEG, RE, altitude, angle } from './camera';
 import { legMeters, legTimes, locate, progressAt, routePath } from './routes';
 import { era, eraMix, footing } from './era';
+import { drawEvent } from './event';
 import { outline, type Ground } from './trace';
 import { shape } from './places';
 import { pose } from './fx';
@@ -16,7 +17,7 @@ type G = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 interface Tools { text: (g: G, str: string, sub: string, st: TextStyle, k: number, anim: string, lightMap: boolean, x: number, y: number, align: 'left' | 'center', color: string) => void; setFont: (g: G, st: TextStyle, size?: number, weight?: number, tr?: number) => void; rtl: (s: string) => boolean; dot: (g: G, x: number, y: number, r: number, c: string) => void }
 export interface Kit extends Tools { g: G; c: DrawCtx; P: Projector; FW: number; m: number }
 export const textKit = (g: G, t: Tools, c: DrawCtx, P: Projector, FW: number, m: number): Kit => ({ ...t, g, c, P, FW, m });
-export const STORY = new Set<string>(['panel', 'links', 'data']);
+export const STORY = new Set<string>(['panel', 'links', 'data', 'event']);
 const rgb = (h: string) => { const n = parseInt(h.slice(1, 7), 16); return [n >> 16, n >> 8 & 255, n & 255]; }, rgba = (h: string, a: number) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${clamp(a, 0, 1).toFixed(3)})`; };
 const ease = (u: number) => u * u * (3 - 2 * u), out3 = (u: number) => 1 - (1 - u) ** 3;
 const dark = (h: string) => { const [r, g, b] = rgb(h); return r * .3 + g * .59 + b * .11 < 120; };
@@ -122,5 +123,5 @@ function panel(k: Kit, l: PanelLayer, p: Phase, all: Layer[]) {
 /** A round number near `v`, for scales. */
 export const nice = (v: number) => { const e = 10 ** Math.floor(Math.log10(Math.max(1e-9, v))), f = v / e; return (f >= 5 ? 5 : f >= 2.5 ? 2.5 : f >= 2 ? 2 : 1) * e; };
 export function story(k: Kit, now: Layer[], where: 'map' | 'frame', every = now) {
-  for (const l of now) { if (!STORY.has(l.type) || (l.type === 'panel') !== (where === 'frame')) continue; const p = phase(l, k.c.t); if (!p.on) continue; if (l.type === 'panel') panel(k, l, p, [...now, ...every]); else if (l.type === 'links') links(k, l, p); else if (l.type === 'data') data(k, l, p, { g: k.g, W: k.FW, S: 1, t: k.c.t, P: k.P, elev: k.c.elev, zoom: k.c.cam.zoom, flat: k.c.flat, pic: () => null }); }
+  for (const l of now) { if (!STORY.has(l.type) || (l.type === 'panel') !== (where === 'frame')) continue; const p = phase(l, k.c.t); if (!p.on) continue; if (l.type === 'panel') panel(k, l, p, [...now, ...every]); else if (l.type === 'links') links(k, l, p); else if (l.type === 'event') drawEvent({ g: k.g, P: k.P, elev: k.c.elev, t: k.c.t, m: k.m, paper: !!k.c.lightMap, eras: era.list }, l, p); else if (l.type === 'data') data(k, l, p, { g: k.g, W: k.FW, S: 1, t: k.c.t, P: k.P, elev: k.c.elev, zoom: k.c.cam.zoom, flat: k.c.flat, pic: () => null }); }
 }

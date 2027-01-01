@@ -3,6 +3,7 @@ import { contentTime } from './carry';
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, StreamTarget, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { Stage, tick } from './stage';
 import { fontsReady } from '../ui/fonts';
+import { STORY } from './story';
 import type { Project, Scene } from './types';
 import { ratio } from './types';
 import { shape } from './places';
@@ -69,7 +70,7 @@ interface Group { dir: string; has: (l: Layer) => boolean; part?: 'line' | 'head
 /** What goes into which folder. Order is bottom to top, so stacking them in this order rebuilds the film. */
 export const GROUPS: Group[] = [
   { dir: '05_Highlights_RGBA', has: l => l.type === 'highlight', map: true }, { dir: '02_Route_RGBA', has: l => l.type === 'route', part: 'line' }, { dir: '03_Vehicle_RGBA', has: l => l.type === 'route' && (l.head !== 'none' || !!l.legs?.some(g => g.head && g.head !== 'none')), part: 'head' },
-  { dir: '04_Labels_RGBA', has: l => l.type === 'label' || (l.type === 'route' && l.stops), part: 'names' }, { dir: '06_Markers_RGBA', has: l => l.type === 'marker' }, { dir: '07_Images_RGBA', has: l => l.type === 'image' }, { dir: '08_Shapes_RGBA', has: l => l.type === 'shape' }, { dir: '09_Effects_RGBA', has: l => l.type === 'effect' && l.kind !== 'blur' }];
+  { dir: '04_Labels_RGBA', has: l => l.type === 'label' || (l.type === 'route' && l.stops), part: 'names' }, { dir: '06_Markers_RGBA', has: l => l.type === 'marker' }, { dir: '07_Images_RGBA', has: l => l.type === 'image' }, { dir: '08_Shapes_RGBA', has: l => l.type === 'shape' }, { dir: '09_Effects_RGBA', has: l => l.type === 'effect' && l.kind !== 'blur' }, { dir: '10_Story_RGBA', has: l => STORY.has(l.type) }];
 const NOTE = (w: number, h: number, fps: number, dirs: string[], credit: string) => `AMADAL MAPS ANIMATION, separate layers\r\n${w} x ${h}, ${fps} frames a second\r\n\r\nPremiere Pro: import 01_Base_Map.mp4, then for each folder choose its first picture and tick "Image Sequence".\r\nSet each sequence to ${fps} frames a second with Modify > Interpret Footage. Put everything at the same start time.\r\nAfter Effects and DaVinci Resolve read the same files.\r\n\r\nStack from bottom to top:\r\n01_Base_Map.mp4\r\n${dirs.join('\r\n')}\r\n\r\nMap data: ${credit}\r\n`;
 
 export interface Result { marks: Map<number, Uint8Array>; sound: boolean; w: number; h: number; blob: Blob | null; late: number; frames: number; seconds: number; files: number; bytes: number }

@@ -47,7 +47,7 @@ function Places() {
   const look = (l: any) => { set({ sel: { kind: 'layer', id: l.id } }); if (l.lng !== undefined) flyView({ lng: l.lng, lat: l.lat }); };
   return <>
     <p className="lead">Type a country and it lights up. Type a city and a point pulses there.</p>
-    {!!layers.length && <><h3>In this scene</h3><ul className="list">{layers.map(l => <li key={l.id}><button className={sel.kind === 'layer' && sel.id === l.id ? 'on' : ''} onClick={() => look(l)}><i style={{ background: l.color }} /><b>{l.name}</b><small>{({ highlight: 'Area', marker: 'Point', label: 'Label', route: 'Route', image: 'Image', shape: 'Shape', look: 'Map', effect: 'Effect', panel: 'Panel', links: 'Connections', data: 'Data' } as const)[l.type]}</small></button></li>)}</ul></>}
+    {!!layers.length && <><h3>In this scene</h3><ul className="list">{layers.map(l => <li key={l.id}><button className={sel.kind === 'layer' && sel.id === l.id ? 'on' : ''} onClick={() => look(l)}><i style={{ background: l.color }} /><b>{l.name}</b><small>{({ highlight: 'Area', marker: 'Point', label: 'Label', route: 'Route', image: 'Image', shape: 'Shape', look: 'Map', effect: 'Effect', panel: 'Panel', links: 'Connections', event: 'Event', data: 'Data' } as const)[l.type]}</small></button></li>)}</ul></>}
     <h3>{layers.length ? 'Add another' : 'Try one'}</h3><div className="chips">{quick.map(p => <button key={p.id} onClick={() => addPlace(p)}>{p.name}</button>)}</div>
     {target && <p className="note">Camera moves will aim at {target.name}.</p>}
   </>;
