@@ -81,10 +81,11 @@ const withoutCarried = (s: Scene, f: () => void) => { const all = s.layers, mine
 const arabic = (t: string) => /[\u0600-\u08ff]/.test(t);
 
 /** Puts a whole directing style on one scene. `i` is its place in the film. */
-export function directScene(s: Scene, d: Direction, x: { aspect: number; i: number }) {
+export interface Where { aspect: number; i: number; /** It goes on into the next scene, or comes from the one before. */ chain?: boolean; /** Colours already given out in this film, so that a side keeps its colour in every scene. */ paint?: Map<string, string> }
+export function directScene(s: Scene, d: Direction, x: Where) {
   undirect(s); s.layers = s.layers.filter(l => !added(l)); const was = remember(s); s.directed = { id: d.id, was }; withoutCarried(s, () => stage(s, d, x)); return s;
 }
-function stage(s: Scene, d: Direction, { aspect, i }: { aspect: number; i: number }) {
+function stage(s: Scene, d: Direction, { aspect, i, chain = !!s.link, paint = new Map() }: Where) {
   const first = sampleScene(s, 0), along = goesAlong(s), tied = !!s.link?.cam, tall = aspect < 1, maps = L(d.maps), dated = !!s.eras?.length;
   // ---- rhythm
   retime(s, clamp(s.dur * d.pace, 3, 90));
@@ -92,11 +93,11 @@ function stage(s: Scene, d: Direction, { aspect, i }: { aspect: number; i: numbe
   if (!s.link?.look) { const sun = s.look.clouds, l = withPreset(s.look, maps[i % maps.length]), a = d.air ? AIR[d.air] : undefined; s.look = l; if (a) { Object.assign(s.look, a.look, l.flat ? { clouds: 0, stars: false, sun: false } : {}); const o = MAPS.find(m => m.id === l.preset)?.look.grade ?? { brightness: 1, contrast: 1, saturation: 1, sepia: 0 }, g = a.grade; s.look.grade = { brightness: o.brightness * g.brightness, contrast: o.contrast * g.contrast, saturation: o.saturation * g.saturation, sepia: Math.min(1, o.sepia + g.sepia) }; } else if (!l.flat) s.look.clouds = Math.min(sun, .3); }
   const flat = !!s.look.flat;
   // ---- colours: the first land or side gets the first colour, and keeps it everywhere
-  const paint = new Map<string, string>(), tone = (c: string) => { const k = c.toLowerCase(); let v = paint.get(k); if (!v) { v = d.paint[paint.size % d.paint.length]; paint.set(k, v); } return v; };
+  const tone = (c: string) => { const k = c.toLowerCase(); let v = paint.get(k); if (!v) { v = d.paint[paint.size % d.paint.length]; paint.set(k, v); } return v; };
   for (const l of [...s.layers].reverse()) { if (l.locked) continue; if (l.type === 'event') { l.color = tone(l.color); l.color2 = tone(l.color2); } else if (l.type === 'highlight') { l.color = tone(l.color); if (l.lineColor) l.lineColor = tone(l.lineColor); } else if (l.type === 'links') { l.color = tone(l.color); for (const q of l.links) if (q.color) q.color = tone(q.color); } else if (l.type === 'route') { l.color = tone(l.color); for (const g of l.legs ?? []) if (g.color) g.color = tone(g.color); } }
   for (const l of s.layers) if (!l.locked) { if (l.type === 'panel') { for (const q of l.items ?? []) q.color = paint.get(q.color.toLowerCase()) ?? q.color; l.color = d.accent; } else if (l.type === 'marker') l.color = paint.get(l.color.toLowerCase()) ?? d.paint[0]; }
   // ---- what is drawn
-  let n = 0, t = 0; const labels = s.layers.filter((l): l is Extract<Layer, { type: 'label' }> => l.type === 'label' && !l.locked), big = labels.length ? labels.reduce((a, b) => b.style.size > a.style.size ? b : a) : null, one = big && (labels.length === 1 || big.style.size > 1.25 * Math.max(...labels.filter(l => l !== big).map(l => l.style.size))) ? big : null;
+  let n = 0, t = 0; const labels = s.layers.filter((l): l is Extract<Layer, { type: 'label' }> => l.type === 'label' && !l.locked), marks = s.layers.filter(l => l.type === 'marker') as { lng: number; lat: number }[], big = labels.length ? labels.reduce((a, b) => b.style.size > a.style.size ? b : a) : null, one = big && !chain && (big.fix || !marks.some(m => Math.hypot(wrap(m.lng - big.lng), m.lat - big.lat) < .02) || labels.length === 1) && (labels.length === 1 || big.style.size > 1.25 * Math.max(...labels.filter(l => l !== big).map(l => l.style.size))) ? big : null;
   for (const l of s.layers) {
     if (l.locked) continue;
     if (l.type === 'highlight') { const soft = l.fill < .2, state = !!l.when; l.line = l.line ? d.line : 0; if (!soft) l.fill = d.fill; l.glow = ['epic', 'ops'].includes(d.id) ? .6 : 0; l.dim = Math.min(l.dim, .25); if (d.dash && !state) l.dash = 'dashed'; if (!state && !l.extrude) { const own = PRESETS.find(p => p.id === d.land[n % d.land.length]), had = l.fx?.find(f => f.side === 'in'); l.fx = (l.fx ?? []).filter(f => f.side === 'out'); if (own && !soft) { swap(l, own.id, ['fill']); } if (l.line && l.place) swap(l, d.border, ['border']); if (l.fx.some(f => f.side === 'in')) l.inAnim = 'none'; if (had) for (const f of l.fx) if (f.side === 'in') f.dur = clamp(f.dur, .5, s.dur * .3); n++; } }
@@ -124,7 +125,7 @@ function stage(s: Scene, d: Direction, { aspect, i }: { aspect: number; i: numbe
   // ---- over the picture
   const over: Layer[] = d.over.map<Layer>(([k, amount, color]) => ({ ...label(0, 0, '', 0, s.dur), id: ADDED + uid(), type: 'effect', kind: k, amount, color: color ?? '#000000', name: { bars: 'Cinema bars', vignette: 'Vignette', grain: 'Film grain', tint: 'Colour tint', flash: 'Flash', blur: 'Blur' }[k], inAnim: 'none', outAnim: 'none' }) as unknown as Layer);
   if (d.readout && !s.layers.some(l => l.type === 'panel' && l.kind === 'scale')) over.push({ ...panel('card', 0, s.dur, { x: .94, y: -.88, w: 360, size: 21, title: '', text: '{lat}  {lng}\n{alt}', tone: 'dark', font: 'archivo', inAnim: 'fade', name: 'Coordinates', color: d.accent }), id: ADDED + uid() }, { ...panel('scale', .2, s.dur - .2, { x: .94, y: .9, w: 260, size: 22, tone: 'clear', inAnim: 'draw', name: 'Scale bar' }), id: ADDED + uid() });
-  if (d.card && !tied) { const c = d.card, title = s.name.replace(/\s+\d+$/, ''); later(s, c.len); for (const l of over) l.dur = s.dur; over.push({ ...label(0, 0, '', 0, c.len), id: ADDED + uid(), type: 'effect', kind: 'tint', amount: 1, color: c.paper, ink: c.ink, text: title, name: 'Title card', inAnim: 'none', outAnim: 'none', style: text({ font: arabic(title) ? 'kufi' : d.title.font, size: 92, weight: 700, tracking: arabic(title) ? 0 : .03, shade: 0 }) } as unknown as Layer); }
+  if (d.card && !tied) { const c = d.card, title = s.name.replace(/^\d+[.)]\s*/, '').replace(/\s+\d+$/, ''); later(s, c.len); for (const l of over) l.dur = s.dur; over.push({ ...label(0, 0, '', 0, c.len), id: ADDED + uid(), type: 'effect', kind: 'tint', amount: 1, color: c.paper, ink: c.ink, text: title, name: 'Title card', inAnim: 'none', outAnim: 'none', style: text({ font: arabic(title) ? 'kufi' : d.title.font, size: 92, weight: 700, tracking: arabic(title) ? 0 : .03, shade: 0 }) } as unknown as Layer); }
   // the card covers everything, the words on it lie above, and the effects stay on top of both
   const words = (l: Layer) => l.type === 'label' || l.type === 'panel', top = over.filter(words), rest = over.filter(l => !words(l)); s.layers = [...top, ...rest, ...s.layers];
 }
@@ -134,4 +135,4 @@ function ride(s: Scene, d: Direction, flat: boolean) {
   for (const m of s.moves ?? []) { if (CHASE.has(m.kind)) { if (m.v.zoom !== undefined) m.v.zoom += dz; else if (m.kind === 'event') m.v.rise = (m.v.rise ?? 0) + dz; if (m.v.pitch !== undefined) m.v.pitch = p; if (m.kind === 'event') m.use = m.use.filter(u => u === 'pos' || u === 'zoom'); } }
 }
 /** One style for every scene of a film. Without a style, every scene goes back to how it was. */
-export function directFilm(p: Project, id: string | null, aspect: number, only?: string) { const d = directionOf(id ?? ''); p.scenes.forEach((s, i) => { if (only && s.id !== only) return; if (d) directScene(s, d, { aspect, i }); else undirect(s); }); if (!only) { if (d) p.direction = d.id; else delete p.direction; } return p; }
+export function directFilm(p: Project, id: string | null, aspect: number, only?: string) { const d = directionOf(id ?? ''), paint = only ? undefined : new Map<string, string>(); p.scenes.forEach((s, i) => { if (only && s.id !== only) return; if (d) directScene(s, d, { aspect, i, paint, chain: !!s.link || !!p.scenes[i + 1]?.link }); else undirect(s); }); if (!only) { if (d) p.direction = d.id; else delete p.direction; } return p; }

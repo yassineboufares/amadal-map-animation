@@ -16,7 +16,7 @@ export const rootOf = (id: string) => id.slice(id.indexOf('~') + 1);
 const idIn = (s: Scene, root: string) => `${s.id}~${root}`;
 /** Whether an element is still there when its scene is over, and can go on after it. */
 export function stays(s: Scene, l: Layer) {
-  if (l.hidden || l.start + l.dur < restOf(s) - .03) return false; if (l.type === 'effect' && (l.kind === 'flash' || l.kind === 'blur')) return false; if (l.type === 'panel' && (l.kind === 'date' || l.kind === 'steps')) return false;
+  if (rootOf(l.id).startsWith('dir-')) return false; /* what a directing style lays over the picture belongs to one scene */ if (l.hidden || l.start + l.dur < restOf(s) - .03) return false; if (l.type === 'effect' && (l.kind === 'flash' || l.kind === 'blur')) return false; if (l.type === 'panel' && (l.kind === 'date' || l.kind === 'steps')) return false;
   if (l.when && s.eras?.length) { const now = s.eras.filter(e => e.at <= restOf(s)).at(-1); if (now && !l.when.includes(now.id)) return false; } if (l.era && s.year && (s.year.to < l.era[0] || s.year.to > l.era[1])) return false; return true;
 }
 function wanted(k: SceneLink | undefined, l: Layer, root: string) {

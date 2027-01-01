@@ -1624,3 +1624,127 @@ Both wings go round until the ring is closed|يلتف الجناحان حتى ي
 The middle falls back, the others follow, the wings close in|يتراجع الوسط ويتبعه الآخرون ثم يطبق الجناحان|Le centre recule, les autres suivent, les ailes se referment
 Retreat in order|انسحاب منظم|Retraite en ordre
 Rank after rank goes back, the others follow|يتراجع صف بعد صف والآخرون يتبعون|Rang après rang recule, les autres suivent
+up|ارتفاعًا|de haut
+Amadal, new project|أمدال، مشروع جديد|Amadal, nouveau projet
+Scene length|مدة المشهد|Durée de la scène
+Close to cities, needs internet|قريب من المدن، يحتاج إلى الإنترنت|Près des villes, nécessite Internet
+Years|سنوات|Années
+Sentinel-2, when you are connected|سنتينل-2 عند الاتصال بالإنترنت|Sentinel-2, quand vous êtes connecté
+Sharper online imagery|صور أوضح من الإنترنت|Images en ligne plus nettes
+Whole, Tangier to Lagouira|كامل من طنجة إلى الكويرة|Entier, de Tanger à Lagouira
+As controlled today|بحسب السيطرة الحالية|Selon le contrôle actuel
+Western Sahara apart|الصحراء الغربية منفصلة|Sahara occidental à part
+Unsaved changes|تغييرات لم تحفظ|Modifications non enregistrées
+Switch off|إيقاف|Désactiver
+Cut at the playhead (Ctrl K)|قص عند رأس التشغيل (Ctrl K)|Couper à la tête de lecture (Ctrl K)
+Cut at the playhead|قص عند رأس التشغيل|Couper à la tête de lecture
+Aims at|توجه نحو|Vise
+the view|المنظر|la vue
+Aim at the middle of the view|التوجيه نحو وسط المنظر|Viser le centre de la vue
+Leave the position|ترك الموضع|Laisser la position
+Leave the zoom|ترك التقريب|Laisser le zoom
+Rotation|الدوران|Rotation
+Leave the rotation|ترك الدوران|Laisser la rotation
+Leave the tilt|ترك الإمالة|Laisser l’inclinaison
+Leave the roll|ترك الميلان|Laisser le roulis
+What it moves|ما الذي يحركه|Ce qu’il déplace
+With a blend out, the camera returns to where it was before the movement. Without it, it stays where the movement ends.|مع المزج عند الخروج تعود الكاميرا إلى مكانها قبل الحركة، وبدونه تبقى حيث تنتهي الحركة.|Avec un fondu de sortie, la caméra revient où elle était avant le mouvement. Sans lui, elle reste là où il finit.
+Turn into keyframes|تحويل إلى إطارات مفتاحية|Convertir en images clés
+Eastward|نحو الشرق|Vers l’est
+Westward|نحو الغرب|Vers l’ouest
+Direction|الاتجاه|Direction
+Easing|التدرج|Accélération
+Ease in and out|تدرج في البداية والنهاية|Douceur au départ et à l’arrivée
+Gentle|لطيف|Doux
+Ease in|تدرج في البداية|Départ doux
+Ease out|تدرج في النهاية|Arrivée douce
+Snap|خاطف|Sec
+Steady|ثابت السرعة|Constant
+Easy ease|تدرج سهل|Lissage simple
+Easing curve|منحنى التدرج|Courbe d’accélération
+Arrives at|يصل عند|Arrive à
+Gathers speed|يزداد سرعة|Prend de la vitesse
+Slows down|يتباطأ|Ralentit
+Runs past the goal|يتجاوز الهدف|Dépasse le but
+Holds at the end|يثبت في النهاية|Reste à la fin
+Mixing with the camera below|المزج مع الكاميرا تحتها|Mélange avec la caméra en dessous
+As designed|كما صمم|Comme prévu
+Starts slowly|يبدأ ببطء|Commence lentement
+Lands softly|يصل بهدوء|Se pose en douceur
+Waits half way|ينتظر في المنتصف|Attend à mi-chemin
+Rushes the middle|يسرع في الوسط|Accélère au milieu
+Saving…|جارٍ الحفظ…|Enregistrement…
+Copy|نسخ|Copier
+Group|تجميع|Grouper
+No label|بلا وسم|Sans étiquette
+Move the map. Auto writes the keyframe.|حرك الخريطة، والتلقائي يسجل الإطار المفتاحي.|Déplacez la carte. Auto écrit l’image clé.
+Move the playhead and move the map again.|حرك رأس التشغيل ثم حرك الخريطة من جديد.|Déplacez la tête de lecture, puis à nouveau la carte.
+Or click a movement in the library, then press play.|أو انقر حركة في المكتبة ثم اضغط تشغيل.|Ou cliquez un mouvement dans la bibliothèque, puis lecture.
+Click a key to change it.|انقر مفتاحًا لتغييره.|Cliquez une touche pour la changer.
+File|ملف|Fichier
+Save the project|حفظ المشروع|Enregistrer le projet
+Open a project|فتح مشروع|Ouvrir un projet
+Export video|تصدير الفيديو|Exporter la vidéo
+Edit|تحرير|Édition
+Paste|لصق|Coller
+Ungroup|فك التجميع|Dégrouper
+Cut the selection at the playhead|قص المحدد عند رأس التشغيل|Couper la sélection à la tête de lecture
+Cut every unlocked row|قص كل صف غير مقفل|Couper chaque ligne déverrouillée
+Let go of the selection|إلغاء التحديد|Désélectionner
+Play or pause|تشغيل أو إيقاف مؤقت|Lecture ou pause
+Go to the start|إلى البداية|Aller au début
+Go to the end|إلى النهاية|Aller à la fin
+One frame back|إطار إلى الخلف|Une image en arrière
+One frame on|إطار إلى الأمام|Une image en avant
+Ten frames back|عشرة إطارات إلى الخلف|Dix images en arrière
+Ten frames on|عشرة إطارات إلى الأمام|Dix images en avant
+Work area starts here|بداية منطقة العمل هنا|La zone de travail commence ici
+Work area ends here|نهاية منطقة العمل هنا|La zone de travail finit ici
+Clear the work area|إلغاء منطقة العمل|Effacer la zone de travail
+Marker|علامة|Marqueur
+Animate|التحريك|Animer
+Auto keyframe on or off|تشغيل الإطار المفتاحي التلقائي أو إيقافه|Image clé automatique, oui ou non
+Look around without recording|التجول دون تسجيل|Regarder autour sans enregistrer
+Graph editor|محرر المنحنيات|Éditeur de courbes
+Animated rows only|الصفوف المتحركة فقط|Lignes animées seulement
+Position rows|صفوف الموضع|Lignes de position
+Size rows|صفوف الحجم|Lignes de taille
+Rotate tool, or rotation rows|أداة الدوران أو صفوف الدوران|Outil rotation, ou lignes de rotation
+Tilt tool, or opacity rows|أداة الإمالة أو صفوف الشفافية|Outil inclinaison, ou lignes d’opacité
+Tools|الأدوات|Outils
+Razor|المقص|Rasoir
+Hand|اليد|Main
+Zoom tool|أداة التقريب|Outil zoom
+Fit the selection in the timeline|ملاءمة المحدد مع الخط الزمني|Ajuster la sélection à la timeline
+Zoom the timeline in|تقريب الخط الزمني|Agrandir la timeline
+Zoom the timeline out|إبعاد الخط الزمني|Réduire la timeline
+Large timeline|خط زمني كبير|Grande timeline
+Search a place|البحث عن مكان|Chercher un lieu
+This list|هذه القائمة|Cette liste
+Mouse|الفأرة|Souris
+Drag an end with Alt|اسحب طرفًا مع Alt|Glisser un bord avec Alt
+Play a piece slower or faster|تشغيل قطعة أبطأ أو أسرع|Lire un morceau plus lentement ou plus vite
+Scroll|التمرير|Molette
+Map: zoom. Timeline with Ctrl: zoom|الخريطة: تقريب. الخط الزمني مع Ctrl: تقريب|Carte : zoom. Timeline avec Ctrl : zoom
+Right drag|السحب بالزر الأيمن|Glisser à droite
+Rotate and tilt the map|تدوير الخريطة وإمالتها|Tourner et incliner la carte
+Back up this project|نسخة احتياطية لهذا المشروع|Sauvegarder ce projet
+Open a backup file|فتح ملف نسخة احتياطية|Ouvrir un fichier de sauvegarde
+Open now|مفتوح الآن|Ouvert
+Copy credits|نسخ المصادر|Copier les crédits
+no sound in this film|لا صوت في هذا الفيلم|pas de son dans ce film
+Made on this computer, nothing is uploaded|يصنع على هذا الحاسوب ولا يرفع أي شيء|Fait sur cet ordinateur, rien n’est envoyé
+Export MP4|تصدير MP4|Exporter en MP4
+Check before you export|تحقق قبل التصدير|À vérifier avant d’exporter
+Value|القيمة|Valeur
+Speed|السرعة|Vitesse
+Lens angle|زاوية العدسة|Angle de l’objectif
+Show everything|إظهار الكل|Tout afficher
+Fit all|ملاءمة الكل|Tout ajuster
+Fit the selected keyframes|ملاءمة الإطارات المحددة|Ajuster les images clés choisies
+Fit selection|ملاءمة المحدد|Ajuster la sélection
+Move left|تحريك إلى اليسار|Vers la gauche
+Move up|تحريك إلى الأعلى|Vers le haut
+Move down|تحريك إلى الأسفل|Vers le bas
+Move right|تحريك إلى اليمين|Vers la droite
+Change the key for {}|تغيير مفتاح: {}|Changer la touche : {}

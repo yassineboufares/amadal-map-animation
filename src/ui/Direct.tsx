@@ -12,11 +12,11 @@ export function direct(id: string | null, only?: string) {
 }
 /** The cards themselves. The same story stands on every one, so that they can be compared. */
 export function Directions({ value, pick, row = false }: { value?: string; pick: (id: string | null) => void; row?: boolean }) {
-  return <div className={'dirs' + (row ? ' row' : '')} role="group" aria-label="Directing style">{[null, ...DIRECTIONS].map(d => { const on = (value ?? '') === (d?.id ?? ''); return <button key={d?.id ?? 'none'} type="button" aria-pressed={on} className={on ? 'on' : ''} title={d ? `${d.note}. ${d.course}.` : 'Every scene as its template made it'} onClick={() => pick(d?.id ?? null)}><Pic path={`directions/${d?.id ?? 'none'}.webp`} width={320} height={180} /><b>{on && <Check size={12} />}{d?.name ?? 'As made'}</b>{!row && <small>{d?.note ?? 'Every scene as its template made it'}</small>}</button>; })}</div>;
+  return <div className={'dirs' + (row ? ' row' : '')} role="group" aria-label="Directing style">{[null, ...DIRECTIONS].map(d => { const on = (value ?? '') === (d?.id ?? ''); return <button key={d?.id ?? 'none'} type="button" aria-pressed={on} className={on ? 'on' : ''} title={d ? d.course : 'Every scene as its template made it'} onClick={() => pick(d?.id ?? null)}><Pic path={`directions/${d?.id ?? 'none'}.webp`} width={320} height={180} /><b>{on && <Check size={12} />}{d?.name ?? 'As made'}</b>{!row && <small>{d?.note ?? 'Every scene as its template made it'}</small>}</button>; })}</div>;
 }
 export function DirectPanel() {
   const film = useStore(s => s.project.direction), sc = useStore(s => curScene(s)), n = useStore(s => s.project.scenes.length), [one, setOne] = useState(false), whole = !one || n < 2, value = whole ? film ?? (n < 2 ? sc.directed?.id : undefined) : sc.directed?.id, d = directionOf(value);
   return <div className="direct"><div className="dhead"><b><Clapperboard size={14} /> Directing style</b>{n > 1 && <span className="seg" role="group" aria-label="Where to use it"><button aria-pressed={whole} className={whole ? 'on' : ''} onClick={() => setOne(false)}>Whole film</button><button aria-pressed={!whole} className={whole ? '' : 'on'} onClick={() => setOne(true)}>This scene</button></span>}</div>
-    <p className="note">{d ? `${d.course}.` : 'One choice changes the map, the lettering, the camera, the rhythm and the transitions together. Your words, places and dates stay.'}</p>
+    <p className="note">{d ? d.course : 'One choice changes the map, the lettering, the camera, the rhythm and the transitions together. Your words, places and dates stay.'}</p>
     <Directions value={value} pick={id => direct(id, whole ? undefined : sc.id)} /></div>;
 }
