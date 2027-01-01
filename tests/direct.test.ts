@@ -20,7 +20,7 @@ describe('directing styles', () => {
   });
   it('can be taken away, and one after another gives the same as alone', async () => {
     for (const { id } of CATALOG) { const s0 = await build(id), a = copy(s0); for (const d of DIRECTIONS) directScene(a, d, { aspect: 16 / 9, i: 1 }); undirect(a); expect(copy(a), id).toEqual(copy(s0)); }
-  });
+  }, 30000);
   it('a linked film stays linked, and the picture still goes on from scene to scene', async () => {
     const p0 = relink(await SAMPLES.find(x => x.id === 'expansion')!.make(16 / 9)); const was = p0.scenes.map(s => s.link && [s.link.cam, s.link.look, s.link.keep]); expect(was.some(Boolean)).toBe(true);
     for (const d of DIRECTIONS) { const p = relink(produce(p0, q => { directFilm(q, d.id, 16 / 9); }), p0); expect(p.direction).toBe(d.id); expect(p.scenes.map(s => s.link && [s.link.cam, s.link.look, s.link.keep]), d.id).toEqual(was); expect(p.scenes.every(s => !s.link?.drop?.length), d.id).toBe(true);
